@@ -1,10 +1,11 @@
+
 const { getStreamsFromAttachment } = global.utils;
 
 module.exports = {
 	config: {
 		name: "notification",
-		aliases: ["notify", "noti"],
-		version: "1.7",
+		aliases: ["notifi", "noti"],
+		version: "1.8",
 		author: "NTKhang",
 		countDown: 5,
 		role: 2,
@@ -24,14 +25,14 @@ module.exports = {
 	langs: {
 		vi: {
 			missingMessage: "Vui lòng nhập tin nhắn bạn muốn gửi đến tất cả các nhóm",
-			notification: "Thông báo từ admin bot đến tất cả nhóm chat (không phản hồi tin nhắn này)",
+			notification: "Thông báo từ admin bot đến tất cả nhóm chat",
 			sendingNotification: "Bắt đầu gửi thông báo từ admin bot đến %1 nhóm chat",
 			sentNotification: "✅ Đã gửi thông báo đến %1 nhóm thành công",
 			errorSendingNotification: "Có lỗi xảy ra khi gửi đến %1 nhóm:\n%2"
 		},
 		en: {
 			missingMessage: "Please enter the message you want to send to all groups",
-			notification: "Notification from admin bot to all chat groups (do not reply to this message)",
+			notification: "Notification from admin bot to all chat groups",
 			sendingNotification: "Start sending notification from admin bot to %1 chat groups",
 			sentNotification: "✅ Sent notification to %1 groups successfully",
 			errorSendingNotification: "An error occurred while sending to %1 groups:\n%2"
@@ -40,19 +41,40 @@ module.exports = {
 
 	onStart: async function ({ message, api, event, args, commandName, envCommands, threadsData, getLang }) {
 		const { delayPerGroup } = envCommands[commandName];
+
 		if (!args[0])
 			return message.reply(getLang("missingMessage"));
+
+		const adminName = global.config?.BOTNAME || "Admin";
+
 		const formSend = {
-			body: `${getLang("notification")}\n────────────────\n${args.join(" ")}`,
+			body: `╭━━━━━━〔 📬 𝗡𝗢𝗧𝗜𝗙𝗜𝗖𝗔𝗧𝗜𝗢𝗡 📬 〕━━━━━━╮
+┃
+┃  🛡️ 𝗔𝗗𝗠𝗜𝗡 : ${adminName}
+┃
+┣━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+┃
+┃  ${args.join(" ")}
+┃
+┣━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+┃
+┃  ✨ Merci de votre attention.
+┃
+╰━━━━━━━━━━〔 💻 𝗘𝗡𝗗 〕━━━━━━━━━━╯`,
 			attachment: await getStreamsFromAttachment(
 				[
 					...event.attachments,
 					...(event.messageReply?.attachments || [])
-				].filter(item => ["photo", "png", "animated_image", "video", "audio"].includes(item.type))
+				].filter(item =>
+					["photo", "png", "animated_image", "video", "audio"].includes(item.type)
+				)
 			)
 		};
 
-		const allThreadID = (await threadsData.getAll()).filter(t => t.isGroup && t.members.find(m => m.userID == api.getCurrentUserID())?.inGroup);
+		const allThreadID = (await threadsData.getAll()).filter(t =>
+			t.isGroup && t.members.find(m => m.userID == api.getCurrentUserID())?.inGroup
+		);
+
 		message.reply(getLang("sendingNotification", allThreadID.length));
 
 		let sendSucces = 0;
@@ -69,7 +91,10 @@ module.exports = {
 				await new Promise(resolve => setTimeout(resolve, delayPerGroup));
 			}
 			catch (e) {
-				sendError.push(tid);
+				sendError.push({
+					threadIDs: [tid],
+					errorDescription: e.errorDescription || e.message || "Unknown error"
+				});
 			}
 		}
 
@@ -79,7 +104,8 @@ module.exports = {
 				sendSucces++;
 			}
 			catch (e) {
-				const { errorDescription } = e;
+				const errorDescription = e.errorDescription || e.message || "Unknown error";
+
 				if (!sendError.some(item => item.errorDescription == errorDescription))
 					sendError.push({
 						threadIDs: [sended.threadID],
@@ -91,10 +117,19 @@ module.exports = {
 		}
 
 		let msg = "";
+
 		if (sendSucces > 0)
 			msg += getLang("sentNotification", sendSucces) + "\n";
+
 		if (sendError.length > 0)
-			msg += getLang("errorSendingNotification", sendError.reduce((a, b) => a + b.threadIDs.length, 0), sendError.reduce((a, b) => a + `\n - ${b.errorDescription}\n  + ${b.threadIDs.join("\n  + ")}`, ""));
-		message.reply(msg);
+			msg += getLang(
+				"errorSendingNotification",
+				sendError.reduce((a, b) => a + b.threadIDs.length, 0),
+				sendError.reduce((a, b) => a + `\n - ${b.errorDescription}\n  + ${b.threadIDs.join("\n  + ")}`, "")
+			);
+
+		if (msg)
+			message.reply(msg);
 	}
 };
+			
