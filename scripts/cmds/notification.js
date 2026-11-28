@@ -6,7 +6,7 @@ module.exports = {
 		name: "notification",
 		aliases: ["notifi", "noti"],
 		version: "1.8",
-		author: "NTKhang",
+		author: "国︱PEDRI ぐ條",
 		countDown: 5,
 		role: 2,
 		description: {
