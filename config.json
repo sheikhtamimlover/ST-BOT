@@ -60,7 +60,7 @@
   },
   "database": {
     "type": "mongodb",
-    "uriMongodb": "mongodb+srv://Hinata:W2fNh.H9iWFU22F@cluster0.cyattib.mongodb.net/OZADNOOB1?retryWrites=true&w=majority&appName=Cluster0",
+    "uriMongodb": "",
     "autoSyncWhenStart": false,
     "autoRefreshThreadInfoFirstTime": true,
     "notes": "(1) type choisit 'json', 'sqlite' ou 'mongodb'. Si vous choisissez mongodb, saisissez l'URI de connexion MongoDB dans uriMongodb ; instructions pour obtenir l'URI MongoDB : https://youtu.be/z1f9urHW5xY. Il est recommandé d'utiliser 'mongodb' ou 'sqlite' ; 'json' est déconseillé car instable. (2) Lorsque autoSyncWhenStart est vrai, le bot synchronise automatiquement les données de la base au démarrage, ce qui ralentit le démarrage. (3) Lorsque autoRefreshThreadInfoFirstTime est vrai, le bot actualise automatiquement les informations du fil lors du premier message reçu depuis le démarrage du bot."
@@ -233,7 +233,14 @@
   },
   "stai": {
     "enable": true,
-    "provider": "openrouter",
+    "provider": "gemini",
+    "gemini": {
+      "apiKey": "AQ.Ab8RN6LpRBIyOvTPMGW4NLAspfAFdeLIm64s9YYDPg-MEKlQxA",
+      "model": "gemini-2.5-flash",
+      "temperature": 0.45,
+      "maxTokens": 4000,
+      "notes": "Fournisseur Google Gemini direct (Google AI Studio). Clé API commençant par AIza... depuis aistudio.google.com."
+    },
     "openrouter": {
       "apiKey": "",
       "model": "openrouter/free",
@@ -275,7 +282,7 @@
     "allowWebSearch": true,
     "allowMatureLanguage": true,
     "saveChatHistory": true,
-    "notes": "Agent IA multi-fournisseurs STAI. Définissez 'provider' pour choisir le moteur : 'openrouter' (openrouter.ai), 'groq' (console.groq.com, rapide) ou 'stfree' (Cloudflare AI, offre gratuite). Changement à chaud possible avec : !stai -provider groq | !stai -provider openrouter | !stai -provider stfree. Chaque fournisseur possède son propre sous-objet avec apiKey/model. STAI est réservé au propriétaire (role:2) : il peut lire/écrire les fichiers du projet, exécuter des commandes shell, recharger des scripts à chaud et enregistrer l'historique."
+    "notes": "Agent IA multi-fournisseurs STAI. Définissez 'provider' pour choisir le moteur : 'gemini' (Google AI Studio), 'openrouter' (openrouter.ai), 'groq' (console.groq.com, rapide) ou 'stfree' (Cloudflare AI, offre gratuite). Changement à chaud possible avec : !stai -provider gemini | !stai -provider groq | !stai -provider openrouter | !stai -provider stfree. Chaque fournisseur possède son propre sous-objet avec apiKey/model. STAI est réservé au propriétaire (role:2) : il peut lire/écrire les fichiers du projet, exécuter des commandes shell, recharger des scripts à chaud et enregistrer l'historique."
   },
   "githubIntegration": {
     "enable": false,
@@ -298,5 +305,5 @@
     ],
     "notes": "Intégration GitHub pour la synchronisation automatique des modifications. Passez enable sur true et renseignez repoOwner, repoName et token. Le jeton doit avoir les permissions repo. Passez autoSyncOnUpdate sur true pour synchroniser automatiquement après les mises à jour."
   }
-  }
+    }
     
