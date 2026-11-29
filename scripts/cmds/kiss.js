@@ -6,13 +6,13 @@ const { Readable } = require("stream");
 module.exports = {
   config: {
     name: "kiss",
-    version: "5.0.0",
+    version: "5.1.0",
     author: "Jerby",
     countDown: 5,
     role: 0,
     description: "Generate a romantic kissing illustration",
     category: "funny",
-    guide: "{p}kiss @mention | {p}kiss UID | reply with kiss",
+    guide: "{p}kiss @mention | {p}kiss UID | reply with {p}kiss",
     usePrefix: true,
     premium: false
   },
@@ -26,34 +26,42 @@ module.exports = {
   }) {
     const senderID = String(event.senderID);
 
-    // FIND TARGET
+    // FIND TARGET: MENTION, REPLY OR UID
     let targetID = null;
+
     const mentions = Object.keys(event.mentions || {});
 
-    if (mentions.length) {
+    if (mentions.length > 0) {
       targetID = String(mentions[0]);
-    } else if (event.type === "message_reply" &&
-               event.messageReply?.senderID) {
+    } else if (
+      event.messageReply &&
+      event.messageReply.senderID
+    ) {
       targetID = String(event.messageReply.senderID);
     } else {
       const uid = args.find(arg =>
         /^\d{5,}$/.test(String(arg).trim())
       );
 
-      if (uid) targetID = String(uid).trim();
+      if (uid) {
+        targetID = String(uid).trim();
+      }
     }
 
     if (!targetID) {
       return message.reply(
         "💋 KISS COMMAND\n\n" +
-        "• kiss @mention\n" +
-        "• kiss 1000123456789\n" +
-        "• Reply to a message with kiss"
+        "1. !kiss @mention\n" +
+        "2. !kiss UID\n" +
+        "3. Réponds au message d'une personne avec !kiss\n\n" +
+        "❤️ Envoie directement une scène romantique !"
       );
     }
 
     if (targetID === senderID) {
-      return message.reply("😂 Tu ne peux pas t'embrasser toi-même !");
+      return message.reply(
+        "😂 Tu ne peux pas t'embrasser toi-même !"
+      );
     }
 
     // GET USER INFORMATION
@@ -80,22 +88,27 @@ module.exports = {
     const getAvatar = async (uid, info) => {
       let url = null;
 
-      if (usersData &&
-          typeof usersData.getAvatarUrl === "function") {
+      if (
+        usersData &&
+        typeof usersData.getAvatarUrl === "function"
+      ) {
         try {
           url = await usersData.getAvatarUrl(uid);
         } catch (_) {}
       }
 
       if (!url) {
-        url = info.thumbSrc ||
-              info.profileUrl ||
-              info.avatarUrl ||
-              null;
+        url =
+          info.thumbSrc ||
+          info.profileUrl ||
+          info.avatarUrl ||
+          null;
       }
 
       if (!url) {
-        throw new Error("Photo de profil introuvable pour " + uid);
+        throw new Error(
+          "Photo de profil introuvable pour " + uid
+        );
       }
 
       const response = await axios.get(url, {
@@ -143,6 +156,7 @@ module.exports = {
       ctx.bezierCurveTo(-45, -20, -55, 25, 0, 55);
       ctx.bezierCurveTo(55, 25, 45, -20, 0, 15);
       ctx.fill();
+
       ctx.restore();
     };
 
@@ -161,13 +175,18 @@ module.exports = {
         dh = w / ratio;
       }
 
-      ctx.drawImage(img, x - dw / 2, y - dh / 2, dw, dh);
+      ctx.drawImage(
+        img,
+        x - dw / 2,
+        y - dh / 2,
+        dw,
+        dh
+      );
     };
 
     const drawFace = (ctx, img, x, y, side) => {
       ctx.save();
 
-      // Face shadow
       ctx.shadowColor = "rgba(80, 20, 50, 0.25)";
       ctx.shadowBlur = 18;
 
@@ -178,36 +197,34 @@ module.exports = {
 
       ctx.restore();
 
-      // Avatar crop
       ctx.save();
       ctx.beginPath();
       ctx.ellipse(x, y, 101, 128, 0, 0, Math.PI * 2);
       ctx.clip();
 
-      // Slight crop shift toward the outside
       const offset = side === "left" ? -8 : 8;
       ctx.translate(offset, 0);
+
       coverAvatar(ctx, img, x, y, 202, 256);
+
       ctx.restore();
 
-      // Face outline
       ctx.save();
       ctx.beginPath();
       ctx.ellipse(x, y, 101, 128, 0, 0, Math.PI * 2);
       ctx.lineWidth = 7;
       ctx.strokeStyle = "#ffffff";
       ctx.stroke();
+
       ctx.restore();
     };
 
     const drawBody = (ctx, x, side, color) => {
       ctx.save();
 
-      // Neck
       ctx.fillStyle = color;
       ctx.fillRect(x - 35, 475, 70, 110);
 
-      // Shoulders and body
       ctx.beginPath();
 
       if (side === "left") {
@@ -248,7 +265,6 @@ module.exports = {
     const drawKiss = ctx => {
       ctx.save();
 
-      // Contact between the two faces
       ctx.fillStyle = "#e91e63";
       ctx.beginPath();
       ctx.ellipse(475, 421, 20, 11, 0, 0, Math.PI * 2);
@@ -261,7 +277,6 @@ module.exports = {
       ctx.quadraticCurveTo(475, 430, 495, 421);
       ctx.stroke();
 
-      // Kiss hearts
       heart(ctx, 475, 315, 43, "#ff1744");
       heart(ctx, 430, 350, 23, "#ff5b91", -0.3);
       heart(ctx, 520, 350, 23, "#ff5b91", 0.3);
@@ -290,7 +305,9 @@ module.exports = {
     };
 
     const cleanName = (name, fallback) => {
-      if (!name || typeof name !== "string") return fallback;
+      if (!name || typeof name !== "string") {
+        return fallback;
+      }
 
       const result = name
         .normalize("NFD")
@@ -300,18 +317,11 @@ module.exports = {
         .split(/\s+/)[0]
         .replace(/[^a-zA-Z0-9_-]/g, "");
 
-      return result
-        ? result.slice(0, 12)
-        : fallback;
+      return result ? result.slice(0, 12) : fallback;
     };
 
-    // MAIN
+    // MAIN: GENERATE AND SEND DIRECTLY
     try {
-      await message.reply(
-        "💋 Préparation de votre scène romantique...\n" +
-        "❤️ Récupération des photos de profil."
-      );
-
       const [senderInfo, targetInfo] = await Promise.all([
         getUser(senderID),
         getUser(targetID)
@@ -322,15 +332,25 @@ module.exports = {
         getAvatar(targetID, targetInfo)
       ]);
 
-      const senderName = cleanName(senderInfo.name, "Joueur1");
-      const targetName = cleanName(targetInfo.name, "Joueur2");
+      const senderName = cleanName(
+        senderInfo.name,
+        "Joueur1"
+      );
 
-      // CANVAS
+      const targetName = cleanName(
+        targetInfo.name,
+        "Joueur2"
+      );
+
+      // CREATE CANVAS
       const canvas = createCanvas(950, 950);
       const ctx = canvas.getContext("2d");
 
       // BACKGROUND
-      const bg = ctx.createLinearGradient(0, 0, 950, 950);
+      const bg = ctx.createLinearGradient(
+        0, 0, 950, 950
+      );
+
       bg.addColorStop(0, "#ffe2ed");
       bg.addColorStop(0.5, "#ffb0ce");
       bg.addColorStop(1, "#f86caa");
@@ -338,52 +358,52 @@ module.exports = {
       ctx.fillStyle = bg;
       ctx.fillRect(0, 0, 950, 950);
 
-      // Background decorations
+      // DECORATIONS
       heart(ctx, 150, 180, 65, "#ff6b9e");
       heart(ctx, 800, 180, 65, "#ff6b9e");
       heart(ctx, 120, 650, 45, "#ffffff");
       heart(ctx, 830, 650, 45, "#ffffff");
 
-      // Title
+      // TITLE
       ctx.fillStyle = "#ffffff";
       ctx.font = "bold 65px sans-serif";
       ctx.textAlign = "center";
       ctx.fillText("LOVE MOMENT", 475, 115);
 
-      // Bodies behind heads
+      // BODIES
       drawBody(ctx, 395, "left", "#8c3f64");
       drawBody(ctx, 555, "right", "#563d75");
 
-      // Two avatars
+      // AVATARS
       drawFace(ctx, avatar1, 395, 375, "left");
       drawFace(ctx, avatar2, 555, 375, "right");
 
-      // Central kiss details
+      // KISS
       drawKiss(ctx);
 
-      // Romantic subtitle
+      // SUBTITLE
       ctx.fillStyle = "#ffffff";
       ctx.font = "bold 35px sans-serif";
       ctx.fillText("MUAHHH! 💋", 475, 735);
 
-      // Names
+      // NAMES
       drawName(ctx, senderName, 270, 825);
       drawName(ctx, targetName, 680, 825);
 
-      // Footer
+      // FOOTER
       ctx.fillStyle = "#ffffff";
       ctx.font = "bold 20px sans-serif";
       ctx.fillText("Made with love ❤️", 475, 905);
 
-      // EXPORT
+      // EXPORT IMAGE
       const buffer = canvas.toBuffer("image/png");
 
       if (!buffer || buffer.length === 0) {
         throw new Error("Impossible de créer l'image.");
       }
 
-      // Send without temporary image files
-      await message.reply({
+      // SEND IMAGE DIRECTLY TO THE CURRENT GROUP
+      return await message.reply({
         body: `💋 ${senderName} ❤️ ${targetName}\nCHUUUU! 😘`,
         attachment: Readable.from(buffer)
       });
@@ -398,4 +418,4 @@ module.exports = {
     }
   }
 };
-		  
+			
