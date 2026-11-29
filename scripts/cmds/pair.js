@@ -120,25 +120,43 @@ function drawCircle(ctx, img, x, y, size) {
   ctx.restore();
 }
 
+async function resolveUser(uid, users, usersData, fallbackName = "Partenaire") {
+  const cleanID = String(uid);
+  const foundInThread = users.find(u => u.id === cleanID);
+  if (foundInThread) {
+    return {
+      ...foundInThread,
+      id: cleanID,
+      name: foundInThread.name || fallbackName
+    };
+  }
+
+  const userData = await usersData.get(cleanID).catch(() => null);
+  return {
+    id: cleanID,
+    name: userData?.name || `${fallbackName} (${cleanID})`
+  };
+}
+
 module.exports = {
   config: {
     name: "pair",
     aliases: ["couple", "match"],
     author: "Saimx69x (modifié FR)",
-    version: "2.7.0",
+    version: "2.8.0",
     role: 0,
     category: "love",
     shortDescription: {
-      en: "💘 Génère une analyse de compatibilité entre toi et un membre",
-      fr: "💘 Génère une analyse de compatibilité entre toi et un membre"
+      en: "💘 Génère une analyse de compatibilité entre deux personnes",
+      fr: "💘 Génère une analyse de compatibilité entre deux personnes"
     },
     longDescription: {
-      en: "Calcule un pourcentage de compatibilité (0-100%) et une analyse détaillée en français avec une personne ciblée (réponse, mention, UID) ou tirée au sort.",
-      fr: "Calcule un pourcentage de compatibilité (0-100%) et une analyse détaillée en français avec une personne ciblée (réponse, mention, UID) ou tirée au sort."
+      en: "Calcule un pourcentage de compatibilité (0-100%) et une analyse détaillée en français entre toi et une personne ou entre deux personnes ciblées (2 UIDs ou 2 mentions).",
+      fr: "Calcule un pourcentage de compatibilité (0-100%) et une analyse détaillée en français entre toi et une personne ou entre deux personnes ciblées (2 UIDs ou 2 mentions)."
     },
     guide: {
-      en: "{p}{n} [réponse / @mention / UID]",
-      fr: "{p}{n} — Utilise la commande seule, en répondant à un message, en @mentionnant quelqu'un ou avec un UID."
+      en: "{p}{n} [réponse / @mention / UID | @mention1 @mention2 | UID1 UID2]",
+      fr: "{p}{n} — Utilise la commande seule, en réponse, avec 1 ou 2 @mentions, ou avec 1 ou 2 UIDs (ex: {p}{n} 61591931637330 61596968908039)."
     }
   },
 
@@ -150,99 +168,129 @@ module.exports = {
 
     try {
       const senderID = String(event.senderID);
-      const senderData = await usersData.get(senderID);
-      const rawSenderName = senderData?.name || "Toi";
-
       const threadData = await api.getThreadInfo(event.threadID);
       const users = (threadData?.userInfo || []).map(u => ({
         ...u,
         id: String(u.id)
       }));
 
-      let targetID = null;
+      const mentionIDs =
+        event.mentions && typeof event.mentions === "object"
+          ? Object.keys(event.mentions).map(String)
+          : [];
 
-      // 1. Réponse à un message
-      if (event.messageReply && event.messageReply.senderID) {
-        targetID = String(event.messageReply.senderID);
-      }
+      const uidMatches =
+        args && args.length > 0
+          ? [...args.join(" ").matchAll(/\b\d{5,}\b/g)].map(m => String(m[0]))
+          : [];
 
-      // 2. Mention (@utilisateur)
-      if (!targetID && event.mentions && Object.keys(event.mentions).length > 0) {
-        const mentionIDs = Object.keys(event.mentions);
-        targetID = String(
-          mentionIDs.find(id => String(id) !== senderID) || mentionIDs[0]
-        );
-      }
+      let person1 = null;
+      let person2 = null;
 
-      // 3. UID passé en argument (ex: !pair 1000123456789)
-      if (!targetID && args && args.length > 0) {
-        const uidMatch = args.join(" ").match(/\b\d{5,}\b/);
-        if (uidMatch) {
-          targetID = String(uidMatch[0]);
-        }
-      }
-
-      let selectedMatch = null;
-
-      if (targetID) {
-        if (targetID === senderID) {
+      // Cas A : Deux UIDs passés en argument (ex: !pair 61591931637330 61596968908039)
+      if (uidMatches.length >= 2) {
+        const [uidA, uidB] = uidMatches;
+        if (uidA === uidB) {
           return api.sendMessage(
-            "🪞 Tu ne peux pas faire un test de compatibilité avec toi-même.",
+            "🪞 Tu as renseigné deux fois le même UID.",
             event.threadID,
             event.messageID
           );
         }
-
-        const foundInThread = users.find(u => u.id === targetID);
-        if (foundInThread) {
-          selectedMatch = foundInThread;
-        } else {
-          const targetUserData = await usersData.get(targetID).catch(() => null);
-          selectedMatch = {
-            id: targetID,
-            name: targetUserData?.name || `Utilisateur (${targetID})`
-          };
-        }
-      } else {
-        // 4. Tirage aléatoire dans le groupe (avec gestion du genre)
-        const myData = users.find(user => user.id === senderID);
-        const myGender = myData?.gender
-          ? String(myData.gender).toUpperCase()
-          : null;
-
-        let matchCandidates = [];
-        if (myGender === "MALE") {
-          matchCandidates = users.filter(
-            user =>
-              String(user.gender).toUpperCase() === "FEMALE" &&
-              user.id !== senderID
-          );
-        } else if (myGender === "FEMALE") {
-          matchCandidates = users.filter(
-            user =>
-              String(user.gender).toUpperCase() === "MALE" &&
-              user.id !== senderID
-          );
-        } else {
-          matchCandidates = users.filter(user => user.id !== senderID);
-        }
-
-        if (matchCandidates.length === 0) {
-          matchCandidates = users.filter(user => user.id !== senderID);
-        }
-
-        if (matchCandidates.length === 0) {
+        person1 = await resolveUser(uidA, users, usersData, "Personne 1");
+        person2 = await resolveUser(uidB, users, usersData, "Personne 2");
+      }
+      // Cas B : Deux personnes @mentionnées (ex: !pair @user1 @user2)
+      else if (mentionIDs.length >= 2) {
+        const [mentionA, mentionB] = mentionIDs;
+        if (mentionA === mentionB) {
           return api.sendMessage(
-            "❌ Aucun autre membre trouvé dans ce groupe.",
+            "🪞 Tu as mentionné deux fois la même personne.",
             event.threadID,
             event.messageID
           );
         }
+        person1 = await resolveUser(mentionA, users, usersData, "Personne 1");
+        person2 = await resolveUser(mentionB, users, usersData, "Personne 2");
+      }
+      // Cas C : Comparaison entre l'expéditeur (person1) et une cible (person2)
+      else {
+        person1 = await resolveUser(senderID, users, usersData, "Toi");
 
-        selectedMatch = pickRandom(matchCandidates);
+        let targetID = null;
+
+        // 1. Réponse à un message
+        if (event.messageReply && event.messageReply.senderID) {
+          targetID = String(event.messageReply.senderID);
+        }
+
+        // 2. Une seule @mention
+        if (!targetID && mentionIDs.length === 1) {
+          targetID = mentionIDs[0];
+        }
+
+        // 3. Un seul UID
+        if (!targetID && uidMatches.length === 1) {
+          targetID = uidMatches[0];
+        }
+
+        if (targetID) {
+          if (targetID === senderID) {
+            return api.sendMessage(
+              "🪞 Tu ne peux pas faire un test de compatibilité avec toi-même.",
+              event.threadID,
+              event.messageID
+            );
+          }
+          person2 = await resolveUser(targetID, users, usersData, "Partenaire");
+        } else {
+          // 4. Tirage aléatoire dans le groupe (avec gestion du genre)
+          const myData = users.find(user => user.id === senderID);
+          const myGender = myData?.gender
+            ? String(myData.gender).toUpperCase()
+            : null;
+
+          let matchCandidates = [];
+          if (myGender === "MALE") {
+            matchCandidates = users.filter(
+              user =>
+                String(user.gender).toUpperCase() === "FEMALE" &&
+                user.id !== senderID
+            );
+          } else if (myGender === "FEMALE") {
+            matchCandidates = users.filter(
+              user =>
+                String(user.gender).toUpperCase() === "MALE" &&
+                user.id !== senderID
+            );
+          } else {
+            matchCandidates = users.filter(user => user.id !== senderID);
+          }
+
+          if (matchCandidates.length === 0) {
+            matchCandidates = users.filter(user => user.id !== senderID);
+          }
+
+          if (matchCandidates.length === 0) {
+            return api.sendMessage(
+              "❌ Aucun autre membre trouvé dans ce groupe.",
+              event.threadID,
+              event.messageID
+            );
+          }
+
+          const randomMatch = pickRandom(matchCandidates);
+          person2 = await resolveUser(
+            randomMatch.id,
+            users,
+            usersData,
+            "Partenaire"
+          );
+        }
       }
 
-      const rawMatchName = selectedMatch.name || "Partenaire";
+      const rawFirstName = person1.name || "Personne 1";
+      const rawSecondName = person2.name || "Personne 2";
 
       let fontMap = {};
       try {
@@ -260,8 +308,8 @@ module.exports = {
           .map(ch => fontMap[ch] || ch)
           .join("");
 
-      const styledSenderName = convertFont(rawSenderName);
-      const styledMatchName = convertFont(rawMatchName);
+      const styledFirstName = convertFont(rawFirstName);
+      const styledSecondName = convertFont(rawSecondName);
 
       const width = 800;
       const height = 400;
@@ -272,15 +320,15 @@ module.exports = {
       ctx.drawImage(background, 0, 0, width, height);
 
       const token = "6628568379%7Cc1e620fa708a1d5696fb991c1bde5662";
-      const sIdImage = await loadImage(
-        `https://graph.facebook.com/${senderID}/picture?width=720&height=720&access_token=${token}`
+      const firstPersonImage = await loadImage(
+        `https://graph.facebook.com/${person1.id}/picture?width=720&height=720&access_token=${token}`
       );
-      const pairPersonImage = await loadImage(
-        `https://graph.facebook.com/${selectedMatch.id}/picture?width=720&height=720&access_token=${token}`
+      const secondPersonImage = await loadImage(
+        `https://graph.facebook.com/${person2.id}/picture?width=720&height=720&access_token=${token}`
       );
 
-      drawCircle(ctx, sIdImage, 385, 40, 170);
-      drawCircle(ctx, pairPersonImage, width - 213, 190, 170);
+      drawCircle(ctx, firstPersonImage, 385, 40, 170);
+      drawCircle(ctx, secondPersonImage, width - 213, 190, 170);
 
       await new Promise((resolve, reject) => {
         const out = fs.createWriteStream(outputPath);
@@ -293,14 +341,14 @@ module.exports = {
       const lovePercent = Math.floor(Math.random() * 101);
       const { titre, analyse } = getCompatibilityAnalysis(
         lovePercent,
-        rawSenderName,
-        rawMatchName
+        rawFirstName,
+        rawSecondName
       );
 
       const message =
         `💞 𝗥é𝘀𝘂𝗹𝘁𝗮𝘁 𝗱𝗲 𝗰𝗼𝗺𝗽𝗮𝘁𝗶𝗯𝗶𝗹𝗶𝘁é 💞\n\n` +
-        `🎀 ${styledSenderName}\n` +
-        `🎀 ${styledMatchName}\n\n` +
+        `🎀 ${styledFirstName}\n` +
+        `🎀 ${styledSecondName}\n\n` +
         `📊 𝗖𝗼𝗺𝗽𝗮𝘁𝗶𝗯𝗶𝗹𝗶𝘁é : ${lovePercent}% — ${titre}\n` +
         `📝 𝗔𝗻𝗮𝗹𝘆𝘀𝗲 : ${analyse}`;
 
@@ -331,4 +379,4 @@ module.exports = {
     }
   }
 };
-          
+        
