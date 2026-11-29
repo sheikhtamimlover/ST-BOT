@@ -480,7 +480,12 @@ class STAgent {
     this.memoryStore().set(this.sessionKey(), trimmed);
     return trimmed;
   }
-
+  
+   getProviderConfig() {
+    const provider = this.config.provider || "openrouter";
+    return this.config[provider] || {};
+    }
+  
     async switchProvider(provider) {
     const valid = ["gemini", "openrouter", "groq", "stfree"];
     const labels = {
@@ -700,11 +705,14 @@ class STAgent {
 
   async callProvider(messages, options = {}) {
     const provider = this.config.provider || "openrouter";
+    if (provider === "gemini") {
+      return callGeminiProvider(this.config.gemini, messages, options.systemPrompt || "");
+    }
     if (provider === "groq") return this.callGroq(messages, options);
     if (provider === "stfree") return this.callStFree(messages, options);
     return this.callOpenRouter(messages, options);
-  }
-
+    }
+  
   async callOpenRouter(messages, options = {}) {
     const pc = this.getProviderConfig();
     const apiKey = pc.apiKey || this.config.apiKey || process.env.OPENROUTER_API_KEY;
@@ -1184,7 +1192,7 @@ class STAgent {
     return images;
   }
 
-  async chat(prompt, priorHistory = []) {
+    async chat(prompt, priorHistory = []) {
     const referencedFiles = await this.resolveRefsFromPrompt(prompt);
     const pc = this.getProviderConfig();
     const effectiveContextChars = pc.maxProjectContextChars || this.config.maxProjectContextChars;
@@ -1240,7 +1248,7 @@ class STAgent {
 
     let finalText = null;
     for (let round = 0; round < this.config.maxToolRounds; round++) {
-      const content = await this.callProvider(messages);
+      const content = await this.callProvider(messages, { systemPrompt: system });
       const action = parseJsonObject(content);
 
       if (!action || !action.tool) {
@@ -1265,7 +1273,7 @@ class STAgent {
 
     if (!finalText) {
       messages.push({ role: "user", content: "Ekhon final answer dao plain text-e." });
-      finalText = stripThinkBlocks(await this.callProvider(messages));
+      finalText = stripThinkBlocks(await this.callProvider(messages, { systemPrompt: system }));
     }
 
     await this.saveHistory("chat", "conversation", "chat", prompt, true);
@@ -1276,7 +1284,7 @@ class STAgent {
       text: finalText,
       history
     };
-  }
+        }
 
   normalizeHistory(history) {
     if (!Array.isArray(history)) return [];
@@ -1961,13 +1969,6 @@ class STAgent {
       }
     } catch (_) {}
   }
-    async callProvider(messages, opts = {}) {
-    const provider = (opts.provider || this.config.provider || "openrouter").toLowerCase();
-    if (provider === "gemini") {
-      return callGeminiProvider(this.config.gemini, messages, opts.systemPrompt || "");
-    }
-    throw new Error(`Unsupported provider in callProvider: ${provider}`);
-  }     
   
   async historyMeta() {
     const event = this.params.event || {};
