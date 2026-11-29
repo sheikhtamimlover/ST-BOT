@@ -236,7 +236,7 @@
     "provider": "gemini",
     "gemini": {
       "apiKey": "AQ.Ab8RN6LpRBIyOvTPMGW4NLAspfAFdeLIm64s9YYDPg-MEKlQxA",
-      "model": "gemini-2.5-flash",
+      "model": "gemini-3.8-flash",
       "temperature": 0.45,
       "maxTokens": 4000,
       "notes": "Fournisseur Google Gemini direct (Google AI Studio). Clé API commençant par AIza... depuis aistudio.google.com."
