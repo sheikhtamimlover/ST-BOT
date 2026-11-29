@@ -8,248 +8,227 @@ const os = require("os");
 module.exports = {
   config: {
     name: "slap",
-    aliases: ["gifle"],
-    version: "4.0",
+    aliases: ["slat"],
+    version: "5.0",
     author: "国︱PEDRI ぐ條",
     countDown: 5,
     role: 0,
-    description: "Gifle avec des couleurs intelligentes",
+    description: "Gifler une personne avec une image Canvas",
     category: "fun",
-    guide: "{pn} @mention | UID | reply"
+    guide: "{pn} @mention | UID | @personne1 @personne2 | UID1 UID2"
   },
 
   onStart: async function ({ event, args, message, usersData }) {
     let filePath;
 
     try {
-      const senderID = event.senderID;
-      let targetID = null;
+      const senderID = String(event.senderID);
+      const mentions = Object.keys(event.mentions || {});
+      const uids = args.filter(arg => /^\d+$/.test(arg));
 
-      // CIBLE
-      if (event.mentions && Object.keys(event.mentions).length) {
-        targetID = Object.keys(event.mentions)[0];
-      } else if (event.messageReply) {
-        targetID = event.messageReply.senderID;
-      } else if (args[0] && /^\d+$/.test(args[0])) {
-        targetID = args[0];
+      let slapID;
+      let victimID;
+
+      // DEUX MENTIONS
+      if (mentions.length >= 2) {
+        slapID = String(mentions[0]);
+        victimID = String(mentions[1]);
       }
 
-      if (!targetID) {
+      // DEUX UID
+      else if (uids.length >= 2) {
+        slapID = uids[0];
+        victimID = uids[1];
+      }
+
+      // UNE MENTION
+      else if (mentions.length === 1) {
+        slapID = senderID;
+        victimID = String(mentions[0]);
+      }
+
+      // UN UID
+      else if (uids.length === 1) {
+        slapID = senderID;
+        victimID = uids[0];
+      }
+
+      // RÉPONSE À UN MESSAGE
+      else if (event.messageReply) {
+        slapID = senderID;
+        victimID = String(event.messageReply.senderID);
+      }
+
+      else {
         return message.reply(
-          "😂 Tu veux gifler qui ?\n\n" +
-          "• !slap @mention\n" +
-          "• !slap UID\n" +
-          "• Réponds à un message avec !slap"
+          "😂 Utilisation de SLAP :\n\n" +
+          "1. !slap @mention\n" +
+          "2. !slap UID\n" +
+          "3. !slap @personne1 @personne2\n" +
+          "4. !slap UID1 UID2\n" +
+          "5. Réponds à un message avec !slap"
         );
       }
 
-      if (targetID === senderID) {
-        return message.reply("🤣 Tu ne peux pas te gifler toi-même !");
+      if (slapID === victimID) {
+        return message.reply("🤣 Impossible de te gifler toi-même !");
       }
 
-      // INFORMATIONS
-      const senderName = await usersData.getName(senderID);
-      const targetName = await usersData.getName(targetID);
+      // INFORMATIONS DES UTILISATEURS
+      const [slapName, victimName] = await Promise.all([
+        usersData.getName(slapID),
+        usersData.getName(victimID)
+      ]);
 
-      const senderAvatar = await usersData.getAvatarUrl(senderID);
-      const targetAvatar = await usersData.getAvatarUrl(targetID);
+      const [slapAvatar, victimAvatar] = await Promise.all([
+        usersData.getAvatarUrl(slapID),
+        usersData.getAvatarUrl(victimID)
+      ]);
 
-      if (!senderAvatar || !targetAvatar) {
-        return message.reply("❌ Impossible de récupérer les avatars.");
+      if (!slapAvatar || !victimAvatar) {
+        throw new Error("Impossible de récupérer les photos de profil.");
       }
 
-      // CHARGEMENT DES PHOTOS
-      async function getAvatar(url) {
+      // TÉLÉCHARGEMENT DES AVATARS
+      async function fetchAvatar(url) {
         const response = await axios.get(url, {
           responseType: "arraybuffer",
-          timeout: 20000
+          timeout: 25000,
+          headers: { "User-Agent": "Mozilla/5.0" }
         });
 
         return loadImage(Buffer.from(response.data));
       }
 
       const [avatar1, avatar2] = await Promise.all([
-        getAvatar(senderAvatar),
-        getAvatar(targetAvatar)
+        fetchAvatar(slapAvatar),
+        fetchAvatar(victimAvatar)
       ]);
 
-      // =================================
-      // ANALYSE AUTOMATIQUE DES COULEURS
-      // =================================
+      // CANVAS
+      const W = 1000;
+      const H = 800;
+      const canvas = createCanvas(W, H);
+      const ctx = canvas.getContext("2d");
 
+      // FOND VIOLET
+      const gradient = ctx.createLinearGradient(0, 0, W, H);
+      gradient.addColorStop(0, "#a000ff");
+      gradient.addColorStop(0.45, "#6500a8");
+      gradient.addColorStop(1, "#210033");
+
+      ctx.fillStyle = gradient;
+      ctx.fillRect(0, 0, W, H);
+
+      // PARTICULES
+      for (let i = 0; i < 110; i++) {
+        ctx.beginPath();
+        ctx.arc(
+          Math.random() * W,
+          Math.random() * H,
+          Math.random() * 4 + 1,
+          0,
+          Math.PI * 2
+        );
+        ctx.fillStyle = "rgba(255,255,255,0.35)";
+        ctx.fill();
+      }
+
+      // COULEUR DOMINANTE DES AVATARS
       function getDominantColor(img) {
-        const sample = createCanvas(40, 40);
-        const sctx = sample.getContext("2d");
+        const temp = createCanvas(40, 40);
+        const tctx = temp.getContext("2d");
 
-        sctx.drawImage(img, 0, 0, 40, 40);
+        tctx.drawImage(img, 0, 0, 40, 40);
+        const data = tctx.getImageData(0, 0, 40, 40).data;
 
-        const pixels = sctx.getImageData(0, 0, 40, 40).data;
+        const colors = {};
 
-        let r = 0, g = 0, b = 0, count = 0;
+        for (let i = 0; i < data.length; i += 4) {
+          const r = data[i];
+          const g = data[i + 1];
+          const b = data[i + 2];
 
-        for (let i = 0; i < pixels.length; i += 4) {
-          const alpha = pixels[i + 3];
+          if (data[i + 3] < 128) continue;
 
-          if (alpha < 128) continue;
+          const key =
+            Math.round(r / 32) * 32 + "," +
+            Math.round(g / 32) * 32 + "," +
+            Math.round(b / 32) * 32;
 
-          const pr = pixels[i];
-          const pg = pixels[i + 1];
-          const pb = pixels[i + 2];
-
-          // Éviter les pixels trop sombres
-          if (pr < 15 && pg < 15 && pb < 15) continue;
-
-          r += pr;
-          g += pg;
-          b += pb;
-          count++;
+          colors[key] = (colors[key] || 0) + 1;
         }
 
-        if (!count) return "#4169e1";
+        const best = Object.entries(colors)
+          .sort((a, b) => b[1] - a[1])[0];
 
-        r = Math.round(r / count);
-        g = Math.round(g / count);
-        b = Math.round(b / count);
+        if (!best) return "#2860a8";
 
-        // Garder une couleur visible pour les vêtements
-        const brightness = (r + g + b) / 3;
-
-        if (brightness < 65) {
-          const factor = 100 / Math.max(brightness, 1);
-          r = Math.min(255, Math.round(r * factor));
-          g = Math.min(255, Math.round(g * factor));
-          b = Math.min(255, Math.round(b * factor));
-        }
-
-        if (brightness > 205) {
-          r = Math.round(r * 0.75);
-          g = Math.round(g * 0.75);
-          b = Math.round(b * 0.75);
-        }
+        const [r, g, b] = best[0].split(",").map(Number);
 
         return `rgb(${r},${g},${b})`;
-      }
-
-      function parseRGB(color) {
-        const values = color.match(/\d+/g).map(Number);
-        return { r: values[0], g: values[1], b: values[2] };
-      }
-
-      function darken(color, factor = 0.35) {
-        const c = parseRGB(color);
-
-        return `rgb(
-          ${Math.round(c.r * factor)},
-          ${Math.round(c.g * factor)},
-          ${Math.round(c.b * factor)}
-        )`;
-      }
-
-      function mixColors(a, b) {
-        const c1 = parseRGB(a);
-        const c2 = parseRGB(b);
-
-        return `rgb(
-          ${Math.round((c1.r + c2.r) / 2)},
-          ${Math.round((c1.g + c2.g) / 2)},
-          ${Math.round((c1.b + c2.b) / 2)}
-        )`;
       }
 
       const color1 = getDominantColor(avatar1);
       const color2 = getDominantColor(avatar2);
 
-      const background1 = darken(color1, 0.38);
-      const background2 = darken(color2, 0.30);
-
-      const backgroundMiddle = mixColors(
-        background1,
-        background2
-      );
-
-      // =================================
-      // CRÉATION CANVAS
-      // =================================
-
-      const width = 1000;
-      const height = 800;
-
-      const canvas = createCanvas(width, height);
-      const ctx = canvas.getContext("2d");
-
-      // FOND ADAPTÉ AUX AVATARS
-      const bg = ctx.createLinearGradient(0, 0, width, height);
-
-      bg.addColorStop(0, background1);
-      bg.addColorStop(0.5, backgroundMiddle);
-      bg.addColorStop(1, background2);
-
-      ctx.fillStyle = bg;
-      ctx.fillRect(0, 0, width, height);
-
-      // LUMIÈRES
-      for (let i = 0; i < 100; i++) {
+      // RECTANGLE ARRONDI
+      function roundedRect(x, y, w, h, r) {
         ctx.beginPath();
-
-        ctx.arc(
-          Math.random() * width,
-          Math.random() * height,
-          Math.random() * 4 + 1,
-          0,
-          Math.PI * 2
-        );
-
-        ctx.fillStyle = "rgba(255,255,255,0.35)";
-        ctx.fill();
+        ctx.moveTo(x + r, y);
+        ctx.lineTo(x + w - r, y);
+        ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+        ctx.lineTo(x + w, y + h - r);
+        ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+        ctx.lineTo(x + r, y + h);
+        ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+        ctx.lineTo(x, y + r);
+        ctx.quadraticCurveTo(x, y, x + r, y);
+        ctx.closePath();
       }
 
       // TITRE
       ctx.textAlign = "center";
-      ctx.font = "bold 76px Arial";
+      ctx.font = "bold 78px Arial";
       ctx.fillStyle = "#ffffff";
-      ctx.shadowColor = color1;
+      ctx.shadowColor = "#ff00ff";
       ctx.shadowBlur = 25;
-      ctx.fillText("SLAP !!!", 500, 90);
+      ctx.fillText("SLAP !!!", 500, 100);
       ctx.shadowBlur = 0;
 
-      // =================================
-      // FONCTIONS DE DESSIN
-      // =================================
-
+      // MEMBRES
       function limb(x1, y1, x2, y2, color, size = 30) {
         ctx.beginPath();
         ctx.moveTo(x1, y1);
         ctx.lineTo(x2, y2);
-        ctx.strokeStyle = "#17101e";
-        ctx.lineWidth = size + 9;
         ctx.lineCap = "round";
+        ctx.lineWidth = size + 8;
+        ctx.strokeStyle = "#17101e";
         ctx.stroke();
 
         ctx.beginPath();
         ctx.moveTo(x1, y1);
         ctx.lineTo(x2, y2);
-        ctx.strokeStyle = color;
-        ctx.lineWidth = size;
         ctx.lineCap = "round";
+        ctx.lineWidth = size;
+        ctx.strokeStyle = color;
         ctx.stroke();
       }
 
-      // PERSONNAGE COMPLET
-      function drawBody(x, y, shirtColor, lean = 0) {
+      // CORPS DES PERSONNAGES
+      function drawBody(x, y, shirt, lean = 0) {
         ctx.save();
         ctx.translate(x, y);
         ctx.rotate(lean);
 
         // Cou
-        ctx.fillStyle = "#c88c68";
-        ctx.fillRect(-17, -35, 34, 45);
+        ctx.fillStyle = "#d49a75";
+        ctx.fillRect(-17, -45, 34, 45);
 
         // Torse
-        ctx.beginPath();
-        ctx.roundRect(-65, 0, 130, 175, 28);
-        ctx.fillStyle = shirtColor;
+        roundedRect(-65, 0, 130, 175, 25);
+        ctx.fillStyle = shirt;
         ctx.fill();
-
         ctx.strokeStyle = "#17101e";
         ctx.lineWidth = 7;
         ctx.stroke();
@@ -258,45 +237,35 @@ module.exports = {
         ctx.beginPath();
         ctx.moveTo(0, 15);
         ctx.lineTo(0, 160);
-        ctx.strokeStyle = "rgba(255,255,255,0.4)";
+        ctx.strokeStyle = "rgba(255,255,255,0.35)";
         ctx.lineWidth = 4;
         ctx.stroke();
 
-        // Ceinture
-        ctx.fillStyle = "#171717";
-        ctx.fillRect(-60, 150, 120, 15);
-
         // Jambes
-        limb(-32, 165, -45, 325, "#24242c", 39);
-        limb(32, 165, 45, 325, "#24242c", 39);
+        limb(-32, 165, -45, 325, "#292934", 38);
+        limb(32, 165, 45, 325, "#292934", 38);
 
         // Chaussures
-        ctx.fillStyle = "#101014";
-
+        ctx.fillStyle = "#111116";
         ctx.beginPath();
         ctx.ellipse(-55, 330, 43, 19, 0, 0, Math.PI * 2);
-        ctx.fill();
-
-        ctx.beginPath();
         ctx.ellipse(55, 330, 43, 19, 0, 0, Math.PI * 2);
         ctx.fill();
 
         ctx.restore();
       }
 
-      // VISAGE : AVATAR DU MEMBRE
+      // PHOTOS DE PROFIL
       function drawHead(img, x, y, size, rotation = 0) {
         ctx.save();
         ctx.translate(x, y);
         ctx.rotate(rotation);
 
-        // Contour
         ctx.beginPath();
         ctx.arc(0, 0, size / 2 + 9, 0, Math.PI * 2);
         ctx.fillStyle = "#ffffff";
         ctx.fill();
 
-        // Photo
         ctx.beginPath();
         ctx.arc(0, 0, size / 2, 0, Math.PI * 2);
         ctx.clip();
@@ -306,32 +275,29 @@ module.exports = {
           size / img.height
         );
 
-        const w = img.width * scale;
-        const h = img.height * scale;
-
-        ctx.drawImage(img, -w / 2, -h / 2, w, h);
+        ctx.drawImage(
+          img,
+          -img.width * scale / 2,
+          -img.height * scale / 2,
+          img.width * scale,
+          img.height * scale
+        );
 
         ctx.restore();
       }
 
-      // =================================
-      // PERSONNAGES
-      // =================================
+      // PERSONNAGES DEBOUT
+      drawBody(260, 390, color1);
+      drawBody(750, 390, color2, 0.15);
 
-      // GIFLEUR : COULEUR EXTRAITE DE SON AVATAR
-      drawBody(260, 365, color1, 0);
-
-      // VICTIME : COULEUR EXTRAITE DE SON AVATAR
-      drawBody(750, 365, color2, 0.16);
-
-      // BRAS ARRIÈRE
-      limb(310, 410, 355, 475, color1, 29);
+      // BRAS DU GIFLEUR
+      limb(310, 425, 355, 480, color1, 29);
 
       // BRAS QUI GIFLE
-      limb(310, 405, 435, 340, color1, 34);
-      limb(435, 340, 615, 270, color1, 32);
+      limb(310, 425, 435, 355, color1, 35);
+      limb(435, 355, 620, 275, color1, 33);
 
-      // MAIN
+      // MAIN OUVERTE
       ctx.save();
       ctx.translate(640, 265);
       ctx.rotate(-0.35);
@@ -345,15 +311,12 @@ module.exports = {
       ctx.fill();
       ctx.stroke();
 
-      // Doigts
       for (let i = 0; i < 4; i++) {
-        ctx.beginPath();
-        ctx.roundRect(-43 + i * 25, -75, 21, 78, 11);
+        roundedRect(-43 + i * 25, -75, 21, 78, 11);
         ctx.fill();
         ctx.stroke();
       }
 
-      // Pouce
       ctx.beginPath();
       ctx.ellipse(48, 12, 23, 39, -0.7, 0, Math.PI * 2);
       ctx.fill();
@@ -362,91 +325,74 @@ module.exports = {
       ctx.restore();
 
       // BRAS DE LA VICTIME
-      limb(700, 420, 655, 350, color2, 28);
-      limb(800, 420, 850, 340, color2, 28);
+      limb(700, 425, 655, 355, color2, 28);
+      limb(800, 425, 850, 345, color2, 28);
 
       // AVATARS
-      drawHead(avatar1, 260, 235, 135);
-      drawHead(avatar2, 750, 235, 135, 0.30);
+      drawHead(avatar1, 260, 245, 135);
+      drawHead(avatar2, 750, 245, 135, 0.30);
 
-      // IMPACT
+      // EFFET POW
       ctx.textAlign = "center";
-      ctx.font = "bold 85px Arial";
+      ctx.font = "bold 90px Arial";
       ctx.fillStyle = "#ffff00";
-      ctx.shadowColor = color2;
+      ctx.shadowColor = "#ff00ff";
       ctx.shadowBlur = 25;
-      ctx.fillText("POW!", 500, 555);
+      ctx.fillText("POW!", 500, 600);
       ctx.shadowBlur = 0;
 
-      // EFFETS
+      // TRAITS DE MOUVEMENT
       ctx.strokeStyle = "#ffffff";
       ctx.lineWidth = 7;
 
-      for (let i = 0; i < 5; i++) {
+      for (let i = 0; i < 4; i++) {
         ctx.beginPath();
-        ctx.moveTo(690 + i * 13, 150 - i * 10);
-        ctx.lineTo(725 + i * 13, 125 - i * 10);
+        ctx.moveTo(690 + i * 15, 160 - i * 10);
+        ctx.lineTo(725 + i * 15, 130 - i * 10);
         ctx.stroke();
       }
 
       // NOMS
       ctx.textAlign = "center";
       ctx.fillStyle = "#ffffff";
-      ctx.font = "bold 29px Arial";
+      ctx.font = "bold 28px Arial";
 
-      ctx.fillText(
-        String(senderName || "Inconnu").slice(0, 20),
-        260,
-        735
-      );
+      ctx.fillText(String(slapName || "Inconnu").slice(0, 22), 260, 735);
+      ctx.fillText(String(victimName || "Inconnu").slice(0, 22), 750, 735);
 
-      ctx.fillText(
-        String(targetName || "Inconnu").slice(0, 20),
-        750,
-        735
-      );
-
-      // STATUTS
-      ctx.font = "bold 23px Arial";
-
+      // RÔLES
+      ctx.font = "bold 25px Arial";
       ctx.fillStyle = "#00ffff";
-      ctx.fillText("LE BOSS 👑", 260, 770);
+      ctx.fillText("LE BOSS 👑", 260, 775);
 
       ctx.fillStyle = "#ffb6c1";
-      ctx.fillText("LA VICTIME 😂", 750, 770);
+      ctx.fillText("LA VICTIME 😂", 750, 775);
 
-      // =================================
-      // EXPORT PNG
-      // =================================
-
+      // EXPORTER IMAGE
       const buffer = canvas.toBuffer("image/png");
 
-      filePath = path.join(
-        os.tmpdir(),
-        `slap_${Date.now()}.png`
-      );
-
+      filePath = path.join(os.tmpdir(), `slap_${Date.now()}.png`);
       fs.writeFileSync(filePath, buffer);
 
-      // ENVOI
+      // ENVOYER DIRECTEMENT
       await message.reply({
-        body:
-          `🖐️ ${senderName} vient de gifler ${targetName} !\n` +
-          "😂 BAM !!! PRENDS ÇA !",
+        body: `🖐️ ${slapName} vient de gifler ${victimName} ! 😂\n💥 BAM !!! PRENDS ÇA !`,
         attachment: fs.createReadStream(filePath)
       });
 
-      // NETTOYAGE
+      // SUPPRESSION DU FICHIER TEMPORAIRE
       setTimeout(() => {
         try {
-          if (filePath && fs.existsSync(filePath)) {
+          if (fs.existsSync(filePath)) {
             fs.unlinkSync(filePath);
           }
-        } catch (e) {}
+        } catch (e) {
+          console.error("[SLAP CLEANUP]", e.message);
+        }
       }, 30000);
 
     } catch (error) {
-      console.error("[SLAP ERROR]", error);
+      console.error("[SLAP ERROR]", error.stack || error);
 
       if (filePath && fs.existsSync(filePath)) {
         try {
@@ -455,9 +401,11 @@ module.exports = {
       }
 
       return message.reply(
-        "❌ Erreur pendant la création de ton SLAP."
+        "❌ Erreur SLAP : " +
+        (error.message || "Erreur inconnue") +
+        "\nVérifie le terminal pour plus de détails."
       );
     }
   }
 };
-  
+            
