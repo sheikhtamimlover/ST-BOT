@@ -235,7 +235,7 @@
     "enable": true,
     "provider": "openrouter",
     "openrouter": {
-      "apiKey": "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",
+      "apiKey": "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",
       "model": "openrouter/free",
       "siteUrl": "https://github.com/sheikhtamimlover/ST-BOT",
       "title": "STAI",
