@@ -31,6 +31,12 @@ const DEFAULT_CONFIG = {
     maxProjectContextChars: 2000,
     maxMemoryMessages: 3
   },
+    gemini: {
+    apiKey: "",
+    model: "gemini-2.5-flash",
+    temperature: 0.45,
+    maxTokens: 4000
+  },
   stfree: {
     model: "@cf/openai/gpt-oss-120b",
     accountId: "",
@@ -58,10 +64,62 @@ const DEFAULT_CONFIG = {
 function getAgentConfig() {
   const cfg = global.GoatBot?.config?.stai || {};
   const merged = { ...DEFAULT_CONFIG, ...cfg };
-  for (const provider of ["openrouter", "groq", "stfree"]) {
+    for (const provider of ["gemini", "openrouter", "groq", "stfree"]) {
     merged[provider] = { ...(DEFAULT_CONFIG[provider] || {}), ...(cfg[provider] || {}) };
   }
   return merged;
+}
+
+async function callGeminiProvider(geminiCfg, messages, systemPrompt = "") {
+  const apiKey = (geminiCfg?.apiKey || process.env.GEMINI_API_KEY || "").trim();
+  if (!apiKey) {
+    throw new Error("Missing Gemini API key in config.stai.gemini.apiKey");
+  }
+
+  const model = (geminiCfg?.model || "gemini-2.5-flash").trim();
+  const temperature = typeof geminiCfg?.temperature === "number" ? geminiCfg.temperature : 0.45;
+  const maxOutputTokens = typeof geminiCfg?.maxTokens === "number" ? geminiCfg.maxTokens : 4000;
+
+  let sysText = String(systemPrompt || "").trim();
+  const contents = [];
+
+  for (const msg of (messages || [])) {
+    if (!msg || !msg.content) continue;
+    if (msg.role === "system") {
+      sysText = sysText ? `${sysText}\n${msg.content}` : String(msg.content);
+      continue;
+    }
+    const role = (msg.role === "assistant" || msg.role === "model") ? "model" : "user";
+    contents.push({
+      role,
+      parts: [{ text: String(msg.content) }]
+    });
+  }
+
+  const payload = {
+    contents,
+    generationConfig: {
+      temperature,
+      maxOutputTokens
+    }
+  };
+
+  if (sysText) {
+    payload.systemInstruction = { parts: [{ text: sysText }] };
+  }
+
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+  const { data } = await axios.post(url, payload, {
+    headers: { "Content-Type": "application/json" },
+    timeout: 60000
+  });
+
+  const parts = data?.candidates?.[0]?.content?.parts || [];
+  const text = parts.map(p => p?.text || "").join("").trim();
+  if (!text) {
+    throw new Error("Gemini returned an empty response");
+  }
+  return text;
 }
 
 function truncate(text, max) {
