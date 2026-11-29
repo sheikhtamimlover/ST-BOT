@@ -1961,7 +1961,14 @@ class STAgent {
       }
     } catch (_) {}
   }
-
+    async callProvider(messages, opts = {}) {
+    const provider = (opts.provider || this.config.provider || "openrouter").toLowerCase();
+    if (provider === "gemini") {
+      return callGeminiProvider(this.config.gemini, messages, opts.systemPrompt || "");
+    }
+    throw new Error(`Unsupported provider in callProvider: ${provider}`);
+  }     
+  
   async historyMeta() {
     const event = this.params.event || {};
     const userID = String(event.senderID || event.userID || "");
