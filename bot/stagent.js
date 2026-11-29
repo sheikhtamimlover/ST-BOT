@@ -31,7 +31,7 @@ const DEFAULT_CONFIG = {
     maxProjectContextChars: 2000,
     maxMemoryMessages: 3
   },
-    gemini: {
+  gemini: {
     apiKey: "",
     model: "gemini-2.5-flash",
     temperature: 0.45,
@@ -64,12 +64,11 @@ const DEFAULT_CONFIG = {
 function getAgentConfig() {
   const cfg = global.GoatBot?.config?.stai || {};
   const merged = { ...DEFAULT_CONFIG, ...cfg };
-    for (const provider of ["gemini", "openrouter", "groq", "stfree"]) {
+  for (const provider of ["gemini", "openrouter", "groq", "stfree"]) {
     merged[provider] = { ...(DEFAULT_CONFIG[provider] || {}), ...(cfg[provider] || {}) };
   }
   return merged;
 }
-
 async function callGeminiProvider(geminiCfg, messages, systemPrompt = "") {
   const apiKey = (geminiCfg?.apiKey || process.env.GEMINI_API_KEY || "").trim();
   if (!apiKey) {
@@ -395,12 +394,19 @@ class STAgent {
     const _provider = this.config.provider || "openrouter";
     const _pc = this.getProviderConfig();
     const _hasKey = (
+      (_provider === "gemini" && (_pc.apiKey || process.env.GEMINI_API_KEY)) ||
       (_provider === "openrouter" && (_pc.apiKey || this.config.apiKey || process.env.OPENROUTER_API_KEY)) ||
       (_provider === "groq" && (_pc.apiKey || process.env.GROQ_API_KEY)) ||
       (_provider === "stfree" && _pc.accountId && _pc.apiToken)
     );
     if (!_hasKey) {
-      const hints = { openrouter: "config.stai.openrouter.apiKey", groq: "config.stai.groq.apiKey", stfree: "config.stai.stfree.accountId + apiToken" };
+      const hints = {
+        gemini: "config.stai.gemini.apiKey",
+        openrouter: "config.stai.openrouter.apiKey",
+        groq: "config.stai.groq.apiKey",
+        stfree: "config.stai.stfree.accountId + apiToken"
+      };
+      
       return params.message.reply(`STAI ${_provider} credentials missing. Set ${hints[_provider] || "provider config"} then restart bot.`);
     }
 
@@ -475,9 +481,15 @@ class STAgent {
     return trimmed;
   }
 
-  async switchProvider(provider) {
-    const valid = ["openrouter", "groq", "stfree"];
-    const labels = { openrouter: "OpenRouter (openrouter.ai)", groq: "Groq (console.groq.com)", stfree: "StFree (Cloudflare AI)" };
+    async switchProvider(provider) {
+    const valid = ["gemini", "openrouter", "groq", "stfree"];
+    const labels = {
+      gemini: "Google Gemini (aistudio.google.com)",
+      openrouter: "OpenRouter (openrouter.ai)",
+      groq: "Groq (console.groq.com)",
+      stfree: "StFree (Cloudflare AI)"
+    };
+      
     if (!provider || !valid.includes(provider)) {
       const current = this.config.provider || "openrouter";
       const pc = this.getProviderConfig();
