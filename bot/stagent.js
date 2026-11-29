@@ -15,7 +15,7 @@ const DEFAULT_CONFIG = {
   provider: "openrouter",
   openrouter: {
     apiKey: "",
-    model: "google/gemini-2.5-flash",
+    model: "google/gemini-3.8-flash",
     siteUrl: "https://github.com/sheikhtamimlover/ST-BOT",
     title: "STAI",
     temperature: 0.45,
@@ -33,7 +33,7 @@ const DEFAULT_CONFIG = {
   },
   gemini: {
     apiKey: "",
-    model: "gemini-2.5-flash",
+    model: "gemini-3.8-flash",
     temperature: 0.45,
     maxTokens: 4000
   },
