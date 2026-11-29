@@ -1,140 +1,138 @@
-
-const fs = require("fs");
-const path = require("path");
-
 module.exports = {
-    config: {
-        name: "pirate",
-        aliases: ["vole", "jacksparrow", "darkpirate"],
-        version: "3.0",
-        author: "国︱PEDRI ぐ條",
-        countDown: 0,
-        role: 0,
-        shortDescription: {
-            fr: "🏴‍☠️ Abordage pirate."
-        },
-        longDescription: {
-            fr: "Change aléatoirement la photo du groupe et envoie un message pirate."
-        },
-        category: "admin",
-        guide: {
-            fr: "• pirate → Lance l'abordage."
-        }
+  config: {
+    name: "pirate",
+    aliases: ["vole", "Mutinerie", "darkpirate"],
+    version: "4.1",
+    author: "CÉLESTIN & PEDRI",
+    countDown: 0,
+    role: 0,
+    shortDescription: {
+      fr: "🏴‍☠️ Mutinerie pirate."
     },
-
-    onChat: async function({ api, event, message }) {
-        if (!event.body) return;
-
-        const trigger = event.body.toLowerCase().trim().split(/\s+/)[0];
-
-        if (trigger === "pirate" || this.config.aliases.includes(trigger)) {
-            return this.onStart({ api, event, message });
-        }
+    longDescription: {
+      fr: "Destitue les administrateurs et nomme le capitaine."
     },
-
-    onStart: async function({ api, event, message }) {
-        const botAdmins = global.GoatBot.config.adminBot || [];
-        const senderID = String(event.senderID);
-        const threadID = event.threadID;
-
-        try {
-            if (!botAdmins.map(String).includes(senderID)) {
-                return message.reply("⛓️💀 Seul le Capitaine Suprême du bot peut ordonner cette mutinerie...");
-            }
-
-            if (!event.isGroup) {
-                return message.reply("🏴‍☠️ Lance cette commande dans un groupe.");
-            }
-
-            const threadInfo = await api.getThreadInfo(threadID);
-            const botID = String(api.getCurrentUserID());
-            const adminIDs = (threadInfo.adminIDs || []).map(a => String(a.id));
-
-            if (!adminIDs.includes(botID)) {
-                return message.reply("⚔️ Le bot doit être administrateur du groupe.");
-            }
-
-            const pirateImages = [
-                path.join(__dirname, "pirate-images", "1000141604.jpg"),
-                path.join(__dirname, "pirate-images", "1000141602.jpg"),
-                path.join(__dirname, "pirate-images", "1000141601.jpg")
-            ];
-
-            const availableImages = pirateImages.filter(fs.existsSync);
-
-            if (!availableImages.length) {
-                return message.reply("⚠️ Images introuvables dans pirate-images.");
-            }
-
-            const randomImage = availableImages[
-                Math.floor(Math.random() * availableImages.length)
-            ];
-
-            const postMessages = [
-                `💀🏴‍☠️ LA MUTINERIE EST TERMINÉE !
-
-Le pavillon noir flotte désormais sur ce navire.
-
-👑 Le capitaine est arrivé.
-⚓ Que les survivants respectent le pavillon !
-
-— CAPITAINE JACK SPARROW`,
-
-                `🏴‍☠️ YO HO HO !
-
-Le capitaine Jack Sparrow est à bord !
-
-⚔️ Les aventures commencent.
-💀 Les légendes ne meurent jamais.
-👑 Bienvenue chez les pirates, moussaillons !`,
-
-                `☠️ RAPPORT DE L'ABORDAGE ☠️
-
-Le capitaine a fait son entrée !
-
-🏴‍☠️ Le pavillon noir domine désormais les mers.
-⚓ Préparez-vous pour une nouvelle aventure.
-
-NE CHERCHEZ PAS LE TRÉSOR...
-IL EST DÉJÀ À BORD ! 🌊`,
-
-                `😂 VOUS ENTENDEZ CE BRUIT ?
-
-C'est le navire du capitaine Jack Sparrow !
-
-🏴‍☠️ Une nouvelle aventure commence.
-💀 Les pirates sont dans la place.
-👑 Longue vie au capitaine !`,
-
-                `🔥 UN NAVIRE, UN PAVILLON, UNE LÉGENDE !
-
-Le capitaine Jack Sparrow est de retour.
-
-☠️ Que personne n'oublie cette journée !
-⚓ L'aventure ne fait que commencer.
-
-LONGUE VIE AUX PIRATES ! 🏴‍☠️`
-            ];
-
-            const randomMessage = postMessages[
-                Math.floor(Math.random() * postMessages.length)
-            ];
-
-            // Le nom du groupe n'est jamais modifié.
-            await api.changeGroupImage(
-                fs.createReadStream(randomImage),
-                threadID
-            );
-
-            await message.reply({
-                body: randomMessage,
-                attachment: fs.createReadStream(randomImage)
-            });
-
-        } catch (error) {
-            console.error("Erreur commande pirate :", error);
-            return message.reply("⚠️ L'abordage a rencontré un problème.");
-        }
+    category: "admin",
+    guide: {
+      fr: "• pirate → Lance la mutinerie."
     }
+  },
+
+  onChat: async function({ api, event, message }) {
+    if (!event.body) return;
+
+    const trigger = event.body.toLowerCase().trim().split(/\s+/)[0];
+
+    if (
+      trigger === "pirate" ||
+      this.config.aliases.includes(trigger)
+    ) {
+      return this.onStart({ api, event, message });
+    }
+  },
+
+  onStart: async function({ api, event, message }) {
+    const botAdmins = (global.GoatBot.config.adminBot || []).map(String);
+    const senderID = String(event.senderID);
+    const threadID = event.threadID;
+    const botID = String(api.getCurrentUserID());
+
+    const getAdminList = (info) =>
+      (info.adminIDs || []).map(admin =>
+        String(typeof admin === "object" && admin !== null ? admin.id : admin)
+      );
+
+    try {
+      // Vérification du capitaine
+      if (!botAdmins.includes(senderID)) {
+        return message.reply(
+          "☠️ Seul le Capitaine Suprême peut lancer cette mutinerie."
+        );
+      }
+
+      // Vérification du groupe
+      if (!event.isGroup) {
+        return message.reply(
+          "🏴‍☠️ Cette commande fonctionne uniquement en groupe."
+        );
+      }
+
+      let threadInfo = await api.getThreadInfo(threadID);
+
+      // Vérification des droits du bot
+      const initialAdmins = getAdminList(threadInfo);
+
+      if (!initialAdmins.includes(botID)) {
+        return message.reply(
+          "⚔️ Le bot doit être administrateur du groupe."
+        );
+      }
+
+      // 1. Nommer le capitaine
+      if (!initialAdmins.includes(senderID)) {
+        await api.changeAdminStatus(threadID, senderID, true);
+      }
+
+      // 2. Actualiser la liste des administrateurs
+      threadInfo = await api.getThreadInfo(threadID);
+      const currentAdmins = getAdminList(threadInfo);
+
+      // 3. Destituer tous les autres administrateurs
+      const adminsToRemove = currentAdmins.filter(
+        id => id !== botID && id !== senderID
+      );
+
+      let demoted = 0;
+      let failed = 0;
+
+      for (const adminID of adminsToRemove) {
+        try {
+          await api.changeAdminStatus(threadID, adminID, false);
+          demoted++;
+        } catch (error) {
+          failed++;
+          console.error("Erreur destitution admin " + adminID, error);
+        }
+      }
+
+      // 4. Vérification finale
+      const finalInfo = await api.getThreadInfo(threadID);
+      const remainingAdmins = getAdminList(finalInfo);
+
+      const captainIsAdmin = remainingAdmins.includes(senderID);
+      const botIsAdmin = remainingAdmins.includes(botID);
+
+      const success =
+        captainIsAdmin &&
+        botIsAdmin &&
+        remainingAdmins.every(id => id === senderID || id === botID);
+
+      // 5. Message final uniquement
+      const postMessages = [
+        `💀 Plus de bruit, plus de résistance. Le capitaine a gagné !`,
+        `⚔️ Les faibles sont tombés. Le pirate règne ! 💀`,
+        `🏴‍☠️ Le sang a coulé, le pavillon flotte. Jack Sparrow est là !`,
+        `💀 Fin du combat. Place au capitaine ! 👑`,
+        `🏴‍☠️ Un massacre, une légende. Longue vie aux pirates !`
+      ];
+
+      const randomMessage =
+        postMessages[Math.floor(Math.random() * postMessages.length)];
+
+      if (!success) {
+        return message.reply(
+          "⚠️ Mutinerie partielle : Facebook a refusé certaines modifications."
+        );
+      }
+
+      await message.reply(randomMessage);
+    } catch (error) {
+      console.error("Erreur commande pirate :", error);
+
+      return message.reply(
+        "⚠️ L'abordage a échoué. Vérifie les permissions du bot."
+      );
+    }
+  }
 };
-              
+      
