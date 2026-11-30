@@ -7,7 +7,7 @@
     "path": "/login/device-based/",
     "secure": true,
     "httpOnly": true,
-    "sameSite": "no_restriction",
+    "sameSite": "unspecified",
     "session": false,
     "firstPartyDomain": "",
     "partitionKey": null,
@@ -31,7 +31,7 @@
   },
   {
     "name": "fr",
-    "value": "0Vi9Lwi0PZMGczKs3.AWe6e8EOaL3Refnwm4sCx-dpUOU3ZKLGxPvvSN_nn2oT0aR4XPc.BrDbS9..AAA.0.0.BrDc6a.AWf8J_SJgU3EcFLUgnLW17P3sDo",
+    "value": "0Vi9Lwi0PZMGczKs3.AWdEqMpQkk9zukX89o-BPkJxSlXQDBj0pB1M2Y7YkwqZ2jr9lWQ.BrDbS9..AAA.0.0.BrDfjM.AWcQU7d-iQk7xuj3zqoUG_kbiXo",
     "domain": ".facebook.com",
     "hostOnly": false,
     "path": "/",
@@ -41,7 +41,7 @@
     "session": false,
     "firstPartyDomain": "",
     "partitionKey": null,
-    "expirationDate": 1803842969.783,
+    "expirationDate": 1803853771.259,
     "storeId": "firefox-default"
   },
   {
@@ -52,7 +52,7 @@
     "path": "/",
     "secure": true,
     "httpOnly": true,
-    "sameSite": "no_restriction",
+    "sameSite": "unspecified",
     "session": false,
     "firstPartyDomain": "",
     "partitionKey": null,
@@ -86,12 +86,12 @@
     "session": false,
     "firstPartyDomain": "",
     "partitionKey": null,
-    "expirationDate": 1830626969.783,
+    "expirationDate": 1830637771.259,
     "storeId": "firefox-default"
   },
   {
     "name": "wl_cbv",
-    "value": "v2%3Bclient_version%3A3377%3Btimestamp%3A1796066970",
+    "value": "v2%3Bclient_version%3A3377%3Btimestamp%3A1796077772",
     "domain": ".facebook.com",
     "hostOnly": false,
     "path": "/",
@@ -101,7 +101,7 @@
     "session": false,
     "firstPartyDomain": "",
     "partitionKey": null,
-    "expirationDate": 1803842970,
+    "expirationDate": 1803853772,
     "storeId": "firefox-default"
   },
   {
@@ -116,35 +116,7 @@
     "session": false,
     "firstPartyDomain": "",
     "partitionKey": null,
-    "expirationDate": 1801250971,
-    "storeId": "firefox-default"
-  },
-  {
-    "name": "m_pixel_ratio",
-    "value": "1",
-    "domain": ".facebook.com",
-    "hostOnly": false,
-    "path": "/",
-    "secure": true,
-    "httpOnly": false,
-    "sameSite": "unspecified",
-    "session": true,
-    "firstPartyDomain": "",
-    "partitionKey": null,
-    "storeId": "firefox-default"
-  },
-  {
-    "name": "wd",
-    "value": "360x800",
-    "domain": ".facebook.com",
-    "hostOnly": false,
-    "path": "/",
-    "secure": true,
-    "httpOnly": false,
-    "sameSite": "unspecified",
-    "session": true,
-    "firstPartyDomain": "",
-    "partitionKey": null,
+    "expirationDate": 1801261772,
     "storeId": "firefox-default"
   },
   {
@@ -155,7 +127,7 @@
     "path": "/",
     "secure": true,
     "httpOnly": false,
-    "sameSite": "no_restriction",
+    "sameSite": "unspecified",
     "session": false,
     "firstPartyDomain": "",
     "partitionKey": null,
@@ -170,7 +142,7 @@
     "path": "/",
     "secure": true,
     "httpOnly": true,
-    "sameSite": "no_restriction",
+    "sameSite": "unspecified",
     "session": false,
     "firstPartyDomain": "",
     "partitionKey": null,
@@ -179,7 +151,7 @@
   },
   {
     "name": "fbl_st",
-    "value": "101033261%3BT%3A29934449",
+    "value": "100725024%3BT%3A29934629",
     "domain": ".facebook.com",
     "hostOnly": false,
     "path": "/",
@@ -189,7 +161,7 @@
     "session": false,
     "firstPartyDomain": "",
     "partitionKey": null,
-    "expirationDate": 1827602971,
+    "expirationDate": 1827613772,
     "storeId": "firefox-default"
   }
 ]
