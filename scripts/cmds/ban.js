@@ -5,7 +5,7 @@ module.exports = {
 	config: {
 		name: "ban",
 		version: "1.4.2",
-		author: "NTKhang",
+		author: "PEDRI",
 		countDown: 5,
 		role: 1,
 		description: {
