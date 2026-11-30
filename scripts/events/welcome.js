@@ -1,64 +1,263 @@
-const { getTime, drive } = global.utils;
+const fs = require("fs");
+const path = require("path");
+const { createCanvas, loadImage } = require("canvas");
+const { getTime } = global.utils;
+
 if (!global.temp.welcomeEvent)
 	global.temp.welcomeEvent = {};
+
+async function getAvatarBuffer(userID) {
+	const avatarUrl = `https://graph.facebook.com/${userID}/picture?width=512&height=512&access_token=6628568379%7Cc1e620fa708a1d5696fb991c1bde5662`;
+	const res = await fetch(avatarUrl);
+	if (!res.ok) throw new Error("Impossible de charger l'avatar");
+	const arrayBuffer = await res.arrayBuffer();
+	return Buffer.from(arrayBuffer);
+}
+
+/**
+ * Réduit la taille de police pour tenir sur 1 ligne,
+ * puis découpe en maximum 2 lignes si le texte est toujours trop long.
+ */
+function drawSmartText(ctx, text, x, y, maxWidth, {
+	startSize,
+	minSize,
+	weight = "",
+	lineHeightRatio = 1.2,
+	maxLines = 2
+}) {
+	const cleanText = String(text || "").trim();
+	const prefix = weight ? `${weight} ` : "";
+	let fontSize = startSize;
+	ctx.font = `${prefix}${fontSize}px Sans`;
+
+	// 1. Diminue la police tant que ça ne tient pas sur une ligne
+	while (fontSize > minSize && ctx.measureText(cleanText).width > maxWidth) {
+		fontSize -= 2;
+		ctx.font = `${prefix}${fontSize}px Sans`;
+	}
+
+	// Si ça tient sur une seule ligne, on dessine directement
+	if (ctx.measureText(cleanText).width <= maxWidth || maxLines === 1) {
+		let line = cleanText;
+		if (ctx.measureText(line).width > maxWidth) {
+			while (line.length > 0 && ctx.measureText(`${line}…`).width > maxWidth) {
+				line = line.slice(0, -1);
+			}
+			line = `${line}…`;
+		}
+		ctx.fillText(line, x, y);
+		return y + fontSize * lineHeightRatio;
+	}
+
+	// 2. Sinon, découpe en mots sur maxLines (2 lignes max)
+	const words = cleanText.split(/\s+/);
+	const lines = [];
+	let currentLine = "";
+
+	for (let i = 0; i < words.length; i++) {
+		const word = words[i];
+		const testLine = currentLine ? `${currentLine} ${word}` : word;
+
+		if (ctx.measureText(testLine).width <= maxWidth) {
+			currentLine = testLine;
+		} else {
+			if (!currentLine) {
+				let partial = word;
+				while (partial.length > 0 && ctx.measureText(partial).width > maxWidth) {
+					partial = partial.slice(0, -1);
+				}
+				lines.push(partial || word.slice(0, 1));
+				currentLine = word.slice(partial.length);
+			} else {
+				lines.push(currentLine);
+				currentLine = word;
+			}
+
+			if (lines.length === maxLines - 1) {
+				const remaining = [currentLine, ...words.slice(i + 1)].join(" ").trim();
+				let lastLine = remaining;
+				while (lastLine.length > 0 && ctx.measureText(lastLine).width > maxWidth) {
+					lastLine = lastLine.slice(0, -1);
+				}
+				if (lastLine !== remaining && lastLine.length > 1) {
+					lastLine = `${lastLine.slice(0, -1)}…`;
+				}
+				lines.push(lastLine);
+				currentLine = "";
+				break;
+			}
+		}
+	}
+
+	if (currentLine && lines.length < maxLines) {
+		lines.push(currentLine);
+	}
+
+	const stepY = fontSize * lineHeightRatio;
+	lines.forEach((lineText, idx) => {
+		ctx.fillText(lineText, x, y + idx * stepY);
+	});
+
+	return y + lines.length * stepY;
+}
+
+async function generateWelcomeImage({
+	userID,
+	displayNames,
+	threadName,
+	memberNumberText,
+	totalMembers,
+	addedByName,
+	extraCount = 0
+}) {
+	const width = 900;
+	const height = 420;
+	const canvas = createCanvas(width, height);
+	const ctx = canvas.getContext("2d");
+
+	// Fond dégradé vert-bleu moderne
+	const bgGradient = ctx.createLinearGradient(0, 0, width, height);
+	bgGradient.addColorStop(0, "#0f2027");
+	bgGradient.addColorStop(0.5, "#203a43");
+	bgGradient.addColorStop(1, "#2c5364");
+	ctx.fillStyle = bgGradient;
+	ctx.fillRect(0, 0, width, height);
+
+	// Bordure décorative
+	ctx.strokeStyle = "#4ecdc4";
+	ctx.lineWidth = 6;
+	ctx.strokeRect(18, 18, width - 36, height - 36);
+
+	// Avatar circulaire à gauche
+	const avatarSize = 190;
+	const avatarX = 65;
+	const avatarY = (height - avatarSize) / 2;
+
+	ctx.save();
+	ctx.beginPath();
+	ctx.arc(avatarX + avatarSize / 2, avatarY + avatarSize / 2, avatarSize / 2, 0, Math.PI * 2);
+	ctx.closePath();
+	ctx.clip();
+
+	try {
+		const avatarBuffer = await getAvatarBuffer(userID);
+		const avatarImg = await loadImage(avatarBuffer);
+		ctx.drawImage(avatarImg, avatarX, avatarY, avatarSize, avatarSize);
+	} catch (e) {
+		ctx.fillStyle = "#2d5a68";
+		ctx.fillRect(avatarX, avatarY, avatarSize, avatarSize);
+	}
+	ctx.restore();
+
+	// Anneau autour de l'avatar
+	ctx.beginPath();
+	ctx.arc(avatarX + avatarSize / 2, avatarY + avatarSize / 2, avatarSize / 2, 0, Math.PI * 2);
+	ctx.strokeStyle = "#ffffff";
+	ctx.lineWidth = 4;
+	ctx.stroke();
+
+	// Zone texte à droite
+	const textX = 295;
+	const maxTextWidth = width - textX - 36; // 569 px
+	ctx.textAlign = "left";
+
+	// Titre fixe
+	ctx.fillStyle = "#4ecdc4";
+	ctx.font = "bold 34px Sans";
+	ctx.fillText("BIENVENUE", textX, 80);
+
+	// Nom(s) du/des nouveau(x) membre(s)
+	const titleName = extraCount > 0
+		? `${displayNames} (+${extraCount})`
+		: displayNames;
+
+	ctx.fillStyle = "#ffffff";
+	let nextY = drawSmartText(ctx, titleName || "Nouveau membre", textX, 130, maxTextWidth, {
+		startSize: 40,
+		minSize: 20,
+		weight: "bold",
+		lineHeightRatio: 1.18,
+		maxLines: 2
+	});
+
+	// Nom du groupe
+	ctx.fillStyle = "#e0f7fa";
+	nextY = drawSmartText(ctx, `Groupe : ${threadName || "Groupe"}`, textX, nextY + 10, maxTextWidth, {
+		startSize: 25,
+		minSize: 16,
+		lineHeightRatio: 1.2,
+		maxLines: 2
+	});
+
+	// Ajouté par
+	ctx.fillStyle = "#ffe66d";
+	nextY = drawSmartText(ctx, `Ajouté par : ${addedByName}`, textX, nextY + 10, maxTextWidth, {
+		startSize: 22,
+		minSize: 15,
+		lineHeightRatio: 1.2,
+		maxLines: 2
+	});
+
+	// Membre # et total
+	ctx.fillStyle = "#b2ebf2";
+	ctx.font = "21px Sans";
+	ctx.fillText(
+		`Membre #${memberNumberText}  •  Total : ${totalMembers}`,
+		textX,
+		Math.min(nextY + 14, height - 34)
+	);
+
+	// Sauvegarde temporaire
+	const cacheDir = path.join(__dirname, "cache");
+	if (!fs.existsSync(cacheDir)) fs.mkdirSync(cacheDir, { recursive: true });
+	const filePath = path.join(cacheDir, `welcome_${Date.now()}_${Math.random().toString(36).slice(2)}.png`);
+	const buffer = canvas.toBuffer("image/png");
+	fs.writeFileSync(filePath, buffer);
+	return filePath;
+}
 
 module.exports = {
 	config: {
 		name: "welcome",
-		version: "2.4.78",
+		version: "2.5.0",
 		author: "ST | Sheikh Tamim",
 		category: "events"
 	},
 
 	langs: {
 		vi: {
-			session1: "sáng",
-			session2: "trưa",
-			session3: "chiều",
-			session4: "tối",
-			welcomeMessage: "Cảm ơn bạn đã mời tôi vào nhóm!\nPrefix bot: %1\nĐể xem danh sách lệnh hãy nhập: %1help",
-			multiple1: "bạn",
-			multiple2: "các bạn",
-			defaultWelcomeMessage: "╭━━━━━━━━━━━━━━━━━━━━━━╮\n    👾 Xin chào {userName}!\n╰━━━━━━━━━━━━━━━━━━━━━━╯\n\n➤ Chào mừng {multiple} đến với 《 {boxName} 》\n\n╭──「 📊 Thông tin nhóm 」\n│ ▸ Thành viên #{memberNumber}\n│ ▸ Tổng cộng: {totalMembers}\n│ ▸ Được mời bởi: {oo}\n│ ▸ Buổi: {session}\n│ ▸ Lượt tham gia hôm nay: {dailyJoins}\n╰────────────────────\n\n⚡ Vào nhóm quẩy hết mình thôi nào! 😎"
+			welcomeMessage: "Cảm ơn bạn đã mời tôi vào nhóm!\nPrefix bot: %1\nĐể xem danh sách lệnh hãy nhập: %1help"
 		},
 		en: {
-			session1: "morning",
-			session2: "noon",
-			session3: "afternoon",
-			session4: "evening",
-			welcomeMessage: "Thank you for inviting me to the group!\nBot prefix: %1\nTo view the list of commands, please enter: %1help",
-			multiple1: "you",
-			multiple2: "you guys",
-			defaultWelcomeMessage: `╭━━━━━━━━━━━━━━━━━━━━━━╮\n    👾 Hello {userName}!\n╰━━━━━━━━━━━━━━━━━━━━━━╯\n\n➤ Welcome {multiple} to 《 {boxName} 》\n\n╭──「 📊 Group Info 」\n│ ▸ Member #{memberNumber}\n│ ▸ Total: {totalMembers}\n│ ▸ Added by: {oo}\n│ ▸ Time: {session}\n│ ▸ Joins Today: {dailyJoins}\n╰────────────────────\n\n⚡ Welcome to the squad, enjoy the ride! 😎`
+			welcomeMessage: "Thank you for inviting me to the group!\nBot prefix: %1\nTo view the list of commands, please enter: %1help"
+		},
+		fr: {
+			welcomeMessage: "Merci de m'avoir invité dans le groupe !\nPréfixe du bot : %1\nPour voir la liste des commandes, tapez : %1help"
 		}
 	},
 
 	onStart: async ({ threadsData, message, event, api, getLang, usersData }) => {
 		if (event.logMessageType == "log:subscribe")
 			return async function () {
-				const hours = getTime("HH");
 				const { threadID } = event;
 				const { nickNameBot } = global.GoatBot.config;
 				const prefix = global.utils.getPrefix(threadID);
 				const dataAddedParticipants = event.logMessageData.addedParticipants;
-				// if new member is bot
+
+				// Si le bot lui-même est ajouté au groupe
 				if (dataAddedParticipants.some((item) => item.userFbId == api.getCurrentUserID())) {
 					if (nickNameBot)
 						api.changeNickname(nickNameBot, threadID, api.getCurrentUserID());
-					
-					// Check if thread approval system is enabled
+
 					const { threadApproval } = global.GoatBot.config;
 					if (threadApproval && threadApproval.enable) {
 						try {
-							// Check if this thread is in the auto-approved list
 							const isAutoApprovedThread = threadApproval.autoApprovedThreads && threadApproval.autoApprovedThreads.includes(threadID);
-							
+
 							if (isAutoApprovedThread) {
-								// Auto-approve the thread
 								await threadsData.set(threadID, { approved: true });
 								console.log(`Auto-approved thread ${threadID} from autoApprovedThreads list`);
-								
-								// Send welcome message for auto-approved threads
+
 								setTimeout(async () => {
 									try {
 										await api.sendMessage(getLang("welcomeMessage", prefix), threadID);
@@ -68,20 +267,16 @@ module.exports = {
 								}, 2000);
 								return null;
 							}
-							
-							// Always set new threads as unapproved (if not auto-approved)
+
 							await threadsData.set(threadID, { approved: false });
-							
-							// Send notification to admin notification threads
+
 							if (threadApproval.adminNotificationThreads && threadApproval.adminNotificationThreads.length > 0 && threadApproval.sendNotifications !== false) {
 								setTimeout(async () => {
 									try {
 										let threadInfo = { threadName: "Unknown", participantIDs: [] };
 										let addedByName = "Unknown";
-										
-										// Get thread info with better error handling
+
 										try {
-											// First try to get from threadsData (more reliable)
 											try {
 												const threadData = await threadsData.get(threadID);
 												if (threadData && threadData.threadName && threadData.threadName !== "Unknown") {
@@ -91,7 +286,6 @@ module.exports = {
 													throw new Error("threadsData returned unknown or empty");
 												}
 											} catch (threadsDataErr) {
-												// Fallback to API call
 												await new Promise(resolve => setTimeout(resolve, 3000));
 												const info = await api.getThreadInfo(threadID);
 												if (info && info.threadName) {
@@ -106,14 +300,11 @@ module.exports = {
 											threadInfo.threadName = `Thread ${threadID}`;
 											threadInfo.participantIDs = [];
 										}
-										
-										// Get user info with better error handling - use event.author like in w.js and logsbot.js
+
 										try {
 											if (event.author) {
-												// Use the same pattern as logsbot.js which works correctly
 												addedByName = await usersData.getName(event.author);
 												if (!addedByName || addedByName === "Unknown") {
-													// Fallback to API call if getName fails
 													try {
 														const userInfo = await api.getUserInfo(event.author);
 														if (userInfo && userInfo[event.author] && userInfo[event.author].name) {
@@ -130,7 +321,7 @@ module.exports = {
 											console.error(`Failed to get user info:`, err.message);
 											addedByName = "Unknown User";
 										}
-										
+
 										const notificationMessage = `🔔 BOT ADDED TO NEW THREAD 🔔\n\n` +
 											`📋 Thread Name: ${threadInfo.threadName || "Unknown"}\n` +
 											`🆔 Thread ID: ${threadID}\n` +
@@ -139,7 +330,7 @@ module.exports = {
 											`⏰ Time: ${new Date().toLocaleString()}\n\n` +
 											`⚠️ This thread is NOT APPROVED. Bot will not respond to any commands.\n` +
 											`Use "${prefix}mthread" to manage thread approvals.`;
-										
+
 										for (let i = 0; i < threadApproval.adminNotificationThreads.length; i++) {
 											const notifyThreadID = threadApproval.adminNotificationThreads[i];
 											try {
@@ -154,35 +345,29 @@ module.exports = {
 									}
 								}, 5000);
 							}
-							
-							// Send warning message to the new thread if enabled
+
 							if (threadApproval.sendThreadMessage !== false) {
-								// Use setTimeout to avoid immediate API conflicts after bot addition
 								setTimeout(async () => {
 									try {
-										// Wait longer before sending to thread to ensure it's ready
 										await new Promise(resolve => setTimeout(resolve, 5000));
 										const warningMessage = `⚠️ This thread is not approved yet. Bot will not respond to any commands until approved by an admin.\n\nUse "${prefix}help" after approval to see available commands.`;
 										await api.sendMessage(warningMessage, threadID);
 									} catch (err) {
-										// Check if it's a thread disabled error and handle silently
 										if (err.error === 1545116 || err.errorSummary === 'Thread disabled') {
 											console.log(`Thread ${threadID} is disabled, skipping approval message`);
 										} else {
 											console.error(`Failed to send approval message to thread ${threadID}:`, err.message);
 										}
 									}
-								}, 10000); // 10 second delay for thread message
+								}, 10000);
 							}
-							
-							return null; // Don't send welcome message for unapproved threads
+
+							return null;
 						} catch (err) {
 							console.error(`Thread approval system error:`, err.message);
-							// Continue with normal welcome if approval system fails
 						}
 					}
-					
-					// Use setTimeout to avoid immediate API conflicts
+
 					setTimeout(async () => {
 						try {
 							await api.sendMessage(getLang("welcomeMessage", prefix), threadID);
@@ -192,78 +377,50 @@ module.exports = {
 					}, 2000);
 					return null;
 				}
-				// if new member:
+
+				// Nouveau(x) membre(s) ajouté(s) au groupe
 				if (!global.temp.welcomeEvent[threadID])
 					global.temp.welcomeEvent[threadID] = {
 						joinTimeout: null,
 						dataAddedParticipants: []
 					};
 
-				// push new member to array
 				global.temp.welcomeEvent[threadID].dataAddedParticipants.push(...dataAddedParticipants);
-				// if timeout is set, clear it
 				clearTimeout(global.temp.welcomeEvent[threadID].joinTimeout);
 
-				// set new timeout
 				global.temp.welcomeEvent[threadID].joinTimeout = setTimeout(async function () {
 					const threadData = await threadsData.get(threadID);
-					
-					// Check if welcome message is enabled for this thread
-					// Default is true (enabled) if not explicitly disabled
+
 					if (threadData.settings && threadData.settings.sendWelcomeMessage === false)
 						return;
-					const dataAddedParticipants = global.temp.welcomeEvent[threadID].dataAddedParticipants;
-					const dataBanned = threadData.data.banned_ban || [];
-					const threadName = threadData.threadName;
-					const userName = [],
-						mentions = [];
-					let multiple = false;
 
-					if (dataAddedParticipants.length > 1)
-						multiple = true;
+					const addedList = global.temp.welcomeEvent[threadID]?.dataAddedParticipants || [];
+					const dataBanned = threadData.data?.banned_ban || [];
+					const threadName = threadData.threadName || "";
+					const validUsers = [];
 
-					for (const user of dataAddedParticipants) {
+					for (const user of addedList) {
 						if (dataBanned.some((item) => item.id == user.userFbId))
 							continue;
-						userName.push(user.fullName);
-						mentions.push({
-							tag: user.fullName,
-							id: user.userFbId
-						});
+						validUsers.push(user);
 					}
-					// {userName}:   name of new member
-					// {multiple}:
-					// {boxName}:    name of group
-					// {threadName}: name of group
-					// {session}:    session of day
-					// {memberNumber}: member position number
-					// {totalMembers}: total group members
-					// {oo}: person who invited the bot
-					// {dailyJoins}: number of people who joined today
-					if (userName.length == 0) return;
-					let { welcomeMessage = getLang("defaultWelcomeMessage") } =
-						threadData.data;
-					const form = {
-						mentions: welcomeMessage.match(/\{userNameTag\}/g) ? mentions : null
-					};
 
-					// Get total members count
-					let totalMembers = threadData.members ? threadData.members.length : 0;
-					
-					// Get member position numbers (if only one user added, use their position; if multiple, use positions)
-					let memberNumbers = [];
+					if (validUsers.length === 0) {
+						delete global.temp.welcomeEvent[threadID];
+						return;
+					}
+
+					const totalMembers = threadData.members ? threadData.members.length : 0;
+					const memberNumbers = [];
 					if (totalMembers > 0) {
 						const membersList = threadData.members || [];
-						for (const user of dataAddedParticipants) {
-							if (!dataBanned.some((item) => item.id == user.userFbId)) {
-								const position = membersList.indexOf(user.userFbId) + 1;
-								memberNumbers.push(position > 0 ? position : totalMembers);
-							}
+						for (const user of validUsers) {
+							const position = membersList.indexOf(user.userFbId) + 1;
+							memberNumbers.push(position > 0 ? position : totalMembers);
 						}
 					}
 					const memberNumberText = memberNumbers.length > 0 ? memberNumbers.join(", ") : "?";
 
-					// Get the person who added them (from event.author - the one who subscribed/invited)
 					let addedByName = "Unknown";
 					try {
 						if (event.author) {
@@ -275,7 +432,7 @@ module.exports = {
 										addedByName = userInfo[event.author].name;
 									}
 								} catch (apiErr) {
-									// Keep as Unknown
+									// Garde Unknown
 								}
 							}
 						}
@@ -283,62 +440,46 @@ module.exports = {
 						console.error(`Failed to get added by user info:`, err.message);
 					}
 
-					// Calculate daily joins (get today's join count from thread data)
-					let dailyJoins = 0;
 					try {
-						const today = new Date().toISOString().split('T')[0];
-						if (threadData.data.dailyJoinStats && typeof threadData.data.dailyJoinStats === 'object') {
-							dailyJoins = threadData.data.dailyJoinStats[today] || 0;
-						}
-						// Increment for today
-						if (!threadData.data.dailyJoinStats) {
+						const today = new Date().toISOString().split("T")[0];
+						if (!threadData.data) threadData.data = {};
+						if (!threadData.data.dailyJoinStats || typeof threadData.data.dailyJoinStats !== "object") {
 							threadData.data.dailyJoinStats = {};
 						}
-						threadData.data.dailyJoinStats[today] = (threadData.data.dailyJoinStats[today] || 0) + userName.length;
-						// Save updated daily stats
+						threadData.data.dailyJoinStats[today] = (threadData.data.dailyJoinStats[today] || 0) + validUsers.length;
 						await threadsData.set(threadID, { data: threadData.data });
 					} catch (err) {
 						console.error(`Failed to track daily joins:`, err.message);
 					}
 
-					welcomeMessage = welcomeMessage
-						.replace(/\{userName\}|\{userNameTag\}/g, userName.join(", "))
-						.replace(/\{boxName\}|\{threadName\}/g, threadName)
-						.replace(
-							/\{multiple\}/g,
-							multiple ? getLang("multiple2") : getLang("multiple1")
-						)
-						.replace(
-							/\{session\}/g,
-							hours <= 10
-								? getLang("session1")
-								: hours <= 12
-									? getLang("session2")
-									: hours <= 18
-										? getLang("session3")
-										: getLang("session4")
-						)
-						.replace(/\{memberNumber\}/g, memberNumberText)
-						.replace(/\{totalMembers\}/g, totalMembers.toString())
-						.replace(/\{oo\}/g, addedByName)
-						.replace(/\{dailyJoins\}/g, dailyJoins.toString());
+					const primaryUser = validUsers[0];
+					const displayNames = validUsers.slice(0, 2).map((u) => u.fullName).join(", ");
+					const extraCount = validUsers.length > 2 ? validUsers.length - 2 : 0;
 
-					form.body = welcomeMessage;
+					const imgPath = await generateWelcomeImage({
+						userID: primaryUser.userFbId,
+						displayNames,
+						threadName,
+						memberNumberText,
+						totalMembers,
+						addedByName,
+						extraCount
+					});
 
-					if (threadData.data.welcomeAttachment) {
-						const files = threadData.data.welcomeAttachment;
-						const attachments = files.reduce((acc, file) => {
-							acc.push(drive.getFile(file, "stream"));
-							return acc;
-						}, []);
-						form.attachment = (await Promise.allSettled(attachments))
-							.filter(({ status }) => status == "fulfilled")
-							.map(({ value }) => value);
-					}
-					message.send(form);
+					const stream = fs.createReadStream(imgPath);
+					const sent = await message.send({
+						attachment: stream
+					});
+
+					setTimeout(() => {
+						if (fs.existsSync(imgPath)) {
+							fs.unlinkSync(imgPath);
+						}
+					}, 10000);
+
 					delete global.temp.welcomeEvent[threadID];
+					return sent;
 				}, 1500);
 			};
 	}
 };
-												
