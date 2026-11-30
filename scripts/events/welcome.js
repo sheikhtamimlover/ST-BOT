@@ -103,15 +103,16 @@ function drawSmartText(ctx, text, x, y, maxWidth, {
 
 async function generateWelcomeImage({
 	userID,
-	displayNames,
+	displayName,
 	threadName,
-	memberNumberText,
+	memberNumber,
 	totalMembers,
+	totalAdmins,
 	addedByName,
-	extraCount = 0
+	timeString
 }) {
 	const width = 900;
-	const height = 420;
+	const height = 430;
 	const canvas = createCanvas(width, height);
 	const ctx = canvas.getContext("2d");
 
@@ -156,6 +157,12 @@ async function generateWelcomeImage({
 	ctx.lineWidth = 4;
 	ctx.stroke();
 
+	// Heure affichée en haut à droite
+	ctx.textAlign = "right";
+	ctx.fillStyle = "#a8dadc";
+	ctx.font = "bold 20px Sans";
+	ctx.fillText(`🕒 ${timeString}`, width - 40, 72);
+
 	// Zone texte à droite
 	const textX = 295;
 	const maxTextWidth = width - textX - 36; // 569 px
@@ -164,15 +171,11 @@ async function generateWelcomeImage({
 	// Titre fixe
 	ctx.fillStyle = "#4ecdc4";
 	ctx.font = "bold 34px Sans";
-	ctx.fillText("BIENVENUE", textX, 80);
+	ctx.fillText("BIENVENUE", textX, 75);
 
-	// Nom(s) du/des nouveau(x) membre(s)
-	const titleName = extraCount > 0
-		? `${displayNames} (+${extraCount})`
-		: displayNames;
-
+	// Nom du nouveau membre
 	ctx.fillStyle = "#ffffff";
-	let nextY = drawSmartText(ctx, titleName || "Nouveau membre", textX, 130, maxTextWidth, {
+	let nextY = drawSmartText(ctx, displayName || "Nouveau membre", textX, 125, maxTextWidth, {
 		startSize: 40,
 		minSize: 20,
 		weight: "bold",
@@ -198,13 +201,13 @@ async function generateWelcomeImage({
 		maxLines: 2
 	});
 
-	// Membre # et total
+	// Membre #, Total et Admins
 	ctx.fillStyle = "#b2ebf2";
-	ctx.font = "21px Sans";
+	ctx.font = "20px Sans";
 	ctx.fillText(
-		`Membre #${memberNumberText}  •  Total : ${totalMembers}`,
+		`Membre #${memberNumber}  •  Total : ${totalMembers}  •  Admins : ${totalAdmins}`,
 		textX,
-		Math.min(nextY + 14, height - 34)
+		Math.min(nextY + 16, height - 34)
 	);
 
 	// Sauvegarde temporaire
@@ -219,7 +222,7 @@ async function generateWelcomeImage({
 module.exports = {
 	config: {
 		name: "welcome",
-		version: "2.5.0",
+		version: "2.6.0",
 		author: "ST | Sheikh Tamim",
 		category: "events"
 	},
@@ -410,16 +413,22 @@ module.exports = {
 						return;
 					}
 
-					const totalMembers = threadData.members ? threadData.members.length : 0;
-					const memberNumbers = [];
-					if (totalMembers > 0) {
-						const membersList = threadData.members || [];
-						for (const user of validUsers) {
-							const position = membersList.indexOf(user.userFbId) + 1;
-							memberNumbers.push(position > 0 ? position : totalMembers);
+					// Récupération du nombre total de membres et d'admins
+					const membersList = threadData.members || [];
+					const totalMembers = membersList.length;
+					let totalAdmins = Array.isArray(threadData.adminIDs) ? threadData.adminIDs.length : 0;
+
+					// Sécurité si adminIDs n'est pas encore en cache dans threadsData
+					if (totalAdmins === 0) {
+						try {
+							const info = await api.getThreadInfo(threadID);
+							if (info && Array.isArray(info.adminIDs)) {
+								totalAdmins = info.adminIDs.length;
+							}
+						} catch (e) {
+							// Ignore si l'API échoue
 						}
 					}
-					const memberNumberText = memberNumbers.length > 0 ? memberNumbers.join(", ") : "?";
 
 					let addedByName = "Unknown";
 					try {
@@ -452,34 +461,50 @@ module.exports = {
 						console.error(`Failed to track daily joins:`, err.message);
 					}
 
-					const primaryUser = validUsers[0];
-					const displayNames = validUsers.slice(0, 2).map((u) => u.fullName).join(", ");
-					const extraCount = validUsers.length > 2 ? validUsers.length - 2 : 0;
+					// Formatage de l'heure actuelle
+					const timeString = typeof getTime === "function"
+						? getTime("HH:mm")
+						: new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
 
-					const imgPath = await generateWelcomeImage({
-						userID: primaryUser.userFbId,
-						displayNames,
-						threadName,
-						memberNumberText,
-						totalMembers,
-						addedByName,
-						extraCount
-					});
+					// Envoi individuel pour chaque nouveau membre
+					for (let i = 0; i < validUsers.length; i++) {
+						const user = validUsers[i];
+						const position = membersList.indexOf(user.userFbId) + 1;
+						const memberNumber = position > 0 ? position : totalMembers;
 
-					const stream = fs.createReadStream(imgPath);
-					const sent = await message.send({
-						attachment: stream
-					});
+						const imgPath = await generateWelcomeImage({
+							userID: user.userFbId,
+							displayName: user.fullName,
+							threadName,
+							memberNumber,
+							totalMembers,
+							totalAdmins,
+							addedByName,
+							timeString
+						});
 
-					setTimeout(() => {
-						if (fs.existsSync(imgPath)) {
-							fs.unlinkSync(imgPath);
+						const stream = fs.createReadStream(imgPath);
+						await message.send({
+							body: `Bienvenue ${user.fullName} dans ${threadName || "le groupe"} !`,
+							mentions: [{ tag: user.fullName, id: user.userFbId }],
+							attachment: stream
+						});
+
+						setTimeout(() => {
+							if (fs.existsSync(imgPath)) {
+								fs.unlinkSync(imgPath);
+							}
+						}, 10000);
+
+						// Petite pause entre chaque envoi pour éviter le spam API si plusieurs personnes sont ajoutées
+						if (i < validUsers.length - 1) {
+							await new Promise((resolve) => setTimeout(resolve, 1000));
 						}
-					}, 10000);
+					}
 
 					delete global.temp.welcomeEvent[threadID];
-					return sent;
 				}, 1500);
 			};
 	}
 };
+			
