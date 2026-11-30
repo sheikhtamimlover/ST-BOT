@@ -301,7 +301,7 @@ module.exports = {
         name: "marry",
         aliases: ["mariage", "hanga"],
         version: "1.0.19",
-        author: "PEDRI",
+        author: "Rakib Adil",
         role: 0,
         countdown: 5,
         description: "marry two people with mentions, UIDs, reply, or mention someone",
