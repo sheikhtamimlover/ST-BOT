@@ -1,22 +1,23 @@
-
 const { findUid } = global.utils;
 const moment = require("moment-timezone");
 
 module.exports = {
 	config: {
 		name: "ban",
-		version: "1.4.1",
+		version: "1.4.2",
 		author: "NTKhang",
 		countDown: 5,
 		role: 1,
 		description: {
 			vi: "Cấm thành viên khỏi box chat",
-			en: "Ban user from box chat"
+			en: "Ban user from box chat",
+			fr: "Bannir un membre du groupe"
 		},
 		category: "box chat",
 		guide: {
 			vi: "{pn} [@tag|uid|link fb|reply] [lý do]\n{pn} check\n{pn} unban [@tag|uid|reply]\n{pn} list [trang]",
-			en: "{pn} [@tag|uid|fb link|reply] [reason]\n{pn} check\n{pn} unban [@tag|uid|reply]\n{pn} list [page]"
+			en: "{pn} [@tag|uid|fb link|reply] [reason]\n{pn} check\n{pn} unban [@tag|uid|reply]\n{pn} list [page]",
+			fr: "{pn} [@tag|uid|lien fb|réponse] [raison]\n{pn} check\n{pn} unban [@tag|uid|réponse]\n{pn} list [page]"
 		}
 	},
 
@@ -27,7 +28,8 @@ module.exports = {
 			userNotBanned: "⚠️ | Người có ID %1 không bị cấm trong nhóm này!",
 			unbannedSuccess: "✅ | Đã bỏ cấm %1 khỏi nhóm!",
 			cantSelfBan: "⚠️ | Bạn không thể tự cấm chính mình!",
-			cantBanAdmin: "❌ | Bạn không thể cấm quản trị viên!",
+			cantBanAdmin: "❌ | Bạn không thể cấm quản trị viên nhóm!",
+			cantBanBotAdmin: "🛡️ | Không thể cấm quản trị viên của Bot!",
 			existedBan: "❌ | Người này đã bị cấm từ trước!",
 			noReason: "Không có lý do",
 			bannedSuccess: "✅ | Đã cấm %1 khỏi nhóm!",
@@ -48,7 +50,8 @@ module.exports = {
 			userNotBanned: "⚠️ | User with ID %1 is not banned in this group!",
 			unbannedSuccess: "✅ | Unbanned %1 from the group!",
 			cantSelfBan: "⚠️ | You cannot ban yourself!",
-			cantBanAdmin: "❌ | You cannot ban an administrator!",
+			cantBanAdmin: "❌ | You cannot ban a group administrator!",
+			cantBanBotAdmin: "🛡️ | You cannot ban a Bot Administrator!",
 			existedBan: "❌ | This user is already banned!",
 			noReason: "No reason",
 			bannedSuccess: "✅ | Banned %1 from the group!",
@@ -61,6 +64,28 @@ module.exports = {
 			bannedKick: "⚠️ | %1 was already banned!\nUID: %2\nReason: %3\nBan time: %4\n\nBot automatically kicked this member!",
 			invalidPage: "⚠️ | Invalid page!",
 			checkSuccess: "✅ | Banned member check completed!"
+		},
+
+		fr: {
+			notFoundTarget: "⚠️ | Veuillez identifier l'utilisateur, entrer son UID ou son lien Facebook, ou répondre à son message !",
+			notFoundTargetUnban: "⚠️ | Veuillez identifier l'utilisateur, entrer son UID ou répondre à son message !",
+			userNotBanned: "⚠️ | L'utilisateur avec l'ID %1 n'est pas banni de ce groupe !",
+			unbannedSuccess: "✅ | %1 a été débanni du groupe !",
+			cantSelfBan: "⚠️ | Vous ne pouvez pas vous bannir vous-même !",
+			cantBanAdmin: "❌ | Vous ne pouvez pas bannir un administrateur du groupe !",
+			cantBanBotAdmin: "🛡️ | Action refusée : vous ne pouvez pas bannir un administrateur du Bot !",
+			existedBan: "❌ | Cet utilisateur est déjà banni !",
+			noReason: "Aucune raison",
+			bannedSuccess: "✅ | %1 a été banni du groupe !",
+			needAdmin: "⚠️ | Le bot a besoin des droits d'administrateur pour expulser les membres bannis !",
+			noName: "Utilisateur Facebook",
+			noData: "📑 | Aucun membre banni dans ce groupe !",
+			listBanned: "📑 | Liste des membres bannis (page %1/%2)",
+			content: "%1/ %2 (%3)\nRaison : %4\nDate du ban : %5\n\n",
+			needAdminToKick: "⚠️ | Le membre %1 (%2) est banni, mais le bot n'est pas administrateur pour l'expulser !",
+			bannedKick: "⚠️ | %1 était déjà banni !\nUID : %2\nRaison : %3\nDate du ban : %4\n\nLe bot a automatiquement expulsé ce membre !",
+			invalidPage: "⚠️ | Page invalide !",
+			checkSuccess: "✅ | Vérification des membres bannis terminée !"
 		}
 	},
 
@@ -75,6 +100,9 @@ module.exports = {
 	}) {
 		const threadID = event.threadID;
 		const senderID = String(event.senderID);
+
+		// Récupération de la liste des administrateurs du bot (config.json)
+		const botAdmins = (global.GoatBot?.config?.adminBot || []).map(String);
 
 		const threadData = await threadsData.get(threadID);
 		const members = threadData.members || [];
@@ -179,9 +207,13 @@ module.exports = {
 			const participantIDs = (event.participantIDs || []).map(String);
 
 			for (const user of dataBanned) {
-				if (participantIDs.includes(String(user.id))) {
+				const targetID = String(user.id);
+				// Ne jamais kick un admin du bot lors d'un check
+				if (botAdmins.includes(targetID)) continue;
+
+				if (participantIDs.includes(targetID)) {
 					api.removeUserFromGroup(
-						String(user.id),
+						targetID,
 						threadID,
 						err => {
 							if (err)
@@ -275,6 +307,11 @@ module.exports = {
 		if (target === senderID)
 			return message.reply(getLang("cantSelfBan"));
 
+		// Vérification stricte : est-ce un administrateur du Bot ?
+		if (botAdmins.includes(target))
+			return message.reply(getLang("cantBanBotAdmin"));
+
+		// Vérification : est-ce un administrateur du groupe ?
 		if (adminIDs.includes(target))
 			return message.reply(getLang("cantBanAdmin"));
 
@@ -354,6 +391,7 @@ module.exports = {
 			return;
 
 		const threadID = event.threadID;
+		const botAdmins = (global.GoatBot?.config?.adminBot || []).map(String);
 
 		const dataBanned = await threadsData.get(
 			threadID,
@@ -367,10 +405,12 @@ module.exports = {
 		const usersAdded =
 			event.logMessageData?.addedParticipants || [];
 
-		const botID = String(api.getCurrentUserID());
-
 		for (const user of usersAdded) {
 			const userID = String(user.userFbId);
+
+			// Sécurité supplémentaire : ne jamais auto-kick un admin du bot
+			if (botAdmins.includes(userID))
+				continue;
 
 			const banned = dataBanned.find(
 				item => String(item.id) === userID
