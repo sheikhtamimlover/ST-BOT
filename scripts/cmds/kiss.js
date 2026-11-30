@@ -1,4 +1,3 @@
-
 const axios = require("axios");
 const { createCanvas, loadImage } = require("canvas");
 const { Readable } = require("stream");
@@ -6,104 +5,101 @@ const { Readable } = require("stream");
 module.exports = {
   config: {
     name: "kiss",
-    version: "11.0.0",
+    version: "18.0.0",
     author: "PEDRI",
     countDown: 5,
     role: 0,
     description: "Generate a romantic kissing illustration",
     category: "funny",
-    guide: "{p}kiss @mention | {p}kiss UID | reply with {p}kiss",
+    guide:
+      "{p}kiss @mention | {p}kiss UID | reply with {p}kiss | {p}kiss @m1 @m2 | {p}kiss UID1 UID2",
     usePrefix: true,
     premium: false
   },
 
   onStart: async function ({ api, message, event, usersData, args = [] }) {
     const senderID = String(event.senderID);
-    let targetID = null;
+    let firstID = null;
+    let secondID = null;
 
-    // FIND TARGET
+    // FIND TARGETS (2 MENTIONS, 2 UIDS, OR 1 TARGET WITH SENDER)
     const mentions = Object.keys(event.mentions || {});
+    const uidArgs = args
+      .map(arg => String(arg).trim())
+      .filter(arg => /^\d{5,}$/.test(arg));
 
-    if (mentions.length > 0) {
-      targetID = String(mentions[0]);
+    if (mentions.length >= 2) {
+      firstID = String(mentions[0]);
+      secondID = String(mentions[1]);
+    } else if (uidArgs.length >= 2) {
+      firstID = uidArgs[0];
+      secondID = uidArgs[1];
+    } else if (mentions.length === 1) {
+      firstID = senderID;
+      secondID = String(mentions[0]);
     } else if (event.messageReply?.senderID) {
-      targetID = String(event.messageReply.senderID);
-    } else {
-      const uid = args.find(arg => /^\d{5,}$/.test(String(arg).trim()));
-      if (uid) targetID = String(uid).trim();
+      firstID = senderID;
+      secondID = String(event.messageReply.senderID);
+    } else if (uidArgs.length === 1) {
+      firstID = senderID;
+      secondID = uidArgs[0];
     }
 
-    if (!targetID) {
+    if (!firstID || !secondID) {
+      const p = event.body?.[0] || "!";
       return message.reply(
-        "💋 KISS COMMAND\n\n" +
-        "1. !kiss @mention\n" +
-        "2. !kiss UID\n" +
-        "3. Reply to a member's message with !kiss\n\n" +
-        "❤️ Create your romantic moment!"
+        "╔══════════════════════════╗\n" +
+        "   💋 ＫＩＳＳ • ＨＥＬＰ 💋\n" +
+        "╚══════════════════════════╝\n\n" +
+        "✦ 𝗠𝗢𝗗𝗘𝗦 𝗗'𝗨𝗧𝗜𝗟𝗜𝗦𝗔𝗧𝗜𝗢𝗡\n" +
+        `  ▸ 1. ${p}kiss @mention\n` +
+        `  ▸ 2. ${p}kiss UID\n` +
+        `  ▸ 3. Répondre à un message avec ${p}kiss\n` +
+        `  ▸ 4. ${p}kiss @mention1 @mention2\n` +
+        `  ▸ 5. ${p}kiss UID1 UID2\n\n` +
+        "♡ 𝗖𝗿é𝗲 𝘁𝗼𝗻 𝗺𝗼𝗺𝗲𝗻𝘁 𝗿𝗼𝗺𝗮𝗻𝘁𝗶𝗾𝘂𝗲 ♡"
       );
     }
 
-    if (targetID === senderID) {
-      return message.reply("😂 Tu ne peux pas t'embrasser toi-même !");
+    if (firstID === secondID) {
+      return message.reply("😂 Tu ne peux pas faire un kiss avec la même personne !");
     }
 
     // GET USER INFORMATION
     const getUser = async uid => {
-      let data = {};
+      let databaseData = {};
+      let apiData = {};
 
       try {
         if (usersData && typeof usersData.get === "function") {
-          data = await usersData.get(uid) || {};
+          databaseData = (await usersData.get(uid)) || {};
         }
       } catch (error) {
-        console.log("[KISS USER DATA]", error.message);
+        console.log("[KISS DATABASE]", error.message);
       }
 
-      if (!data.name && api && typeof api.getUserInfo === "function") {
-        try {
+      try {
+        if (api && typeof api.getUserInfo === "function") {
           const result = await api.getUserInfo([uid]);
-          data = { ...data, ...(result?.[uid] || {}) };
-        } catch (error) {
-          console.log("[KISS USER INFO]", error.message);
+          apiData = result?.[uid] || {};
         }
+      } catch (error) {
+        console.log("[KISS API]", error.message);
       }
 
-      return data || {};
+      return {
+        ...apiData,
+        ...databaseData,
+        name:
+          databaseData.name ||
+          apiData.name ||
+          apiData.firstName ||
+          databaseData.firstName,
+        firstName: databaseData.firstName || apiData.firstName
+      };
     };
 
-    // DETECT GENDER
-    const detectGender = info => {
-      const values = [
-        info.gender,
-        info.sex,
-        info.genderIdentity,
-        info.gender_identity
-      ];
-
-      for (const value of values) {
-        if (value === undefined || value === null) continue;
-
-        const gender = String(value).toLowerCase().trim();
-
-        if ([
-          "male", "man", "homme", "masculin",
-          "m", "1"
-        ].includes(gender)) {
-          return "male";
-        }
-
-        if ([
-          "female", "woman", "femme", "féminin",
-          "feminin", "f", "2"
-        ].includes(gender)) {
-          return "female";
-        }
-      }
-
-      return "unknown";
-    };
-
-    // GET AVATAR
+    // GET PROFILE PHOTO
     const getAvatar = async (uid, info) => {
       let url = null;
 
@@ -111,7 +107,9 @@ module.exports = {
         if (usersData && typeof usersData.getAvatarUrl === "function") {
           url = await usersData.getAvatarUrl(uid);
         }
-      } catch (_) {}
+      } catch (error) {
+        console.log("[KISS AVATAR]", error.message);
+      }
 
       if (!url) {
         url =
@@ -130,7 +128,9 @@ module.exports = {
         responseType: "arraybuffer",
         timeout: 25000,
         maxContentLength: 15 * 1024 * 1024,
-        headers: { "User-Agent": "Mozilla/5.0" }
+        headers: {
+          "User-Agent": "Mozilla/5.0"
+        }
       });
 
       const buffer = Buffer.from(response.data);
@@ -139,7 +139,24 @@ module.exports = {
         throw new Error("Photo de profil vide : " + uid);
       }
 
-      return await loadImage(buffer);
+      return loadImage(buffer);
+    };
+
+    // ROUNDED PATH
+    const roundedPath = (ctx, x, y, w, h, r) => {
+      r = Math.min(r, w / 2, h / 2);
+
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.lineTo(x + w - r, y);
+      ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+      ctx.lineTo(x + w, y + h - r);
+      ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+      ctx.lineTo(x + r, y + h);
+      ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+      ctx.lineTo(x, y + r);
+      ctx.quadraticCurveTo(x, y, x + r, y);
+      ctx.closePath();
     };
 
     // DRAW HEART
@@ -173,53 +190,34 @@ module.exports = {
       ctx.restore();
     };
 
-    // ROUNDED RECTANGLE
-    const roundedPath = (ctx, x, y, w, h, r) => {
-      r = Math.min(r, w / 2, h / 2);
-
-      ctx.beginPath();
-      ctx.moveTo(x + r, y);
-      ctx.lineTo(x + w - r, y);
-      ctx.quadraticCurveTo(x + w, y, x + w, y + r);
-      ctx.lineTo(x + w, y + h - r);
-      ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
-      ctx.lineTo(x + r, y + h);
-      ctx.quadraticCurveTo(x, y + h, x, y + h - r);
-      ctx.lineTo(x, y + r);
-      ctx.quadraticCurveTo(x, y, x + r, y);
-      ctx.closePath();
-    };
-
     // CLEAN NAME
     const cleanName = (name, fallback) => {
       if (!name || typeof name !== "string") return fallback;
       return name.trim().replace(/\s+/g, " ").slice(0, 18) || fallback;
     };
 
-    // DRAW FACE
-    const drawFace = (ctx, img, x, y, rotation, color) => {
+    // DRAW CHARACTER FACE
+    const drawFace = (ctx, img, x, y, rotation, glowColor, borderColor) => {
       ctx.save();
       ctx.translate(x, y);
       ctx.rotate(rotation);
 
-      ctx.shadowColor = color;
+      ctx.shadowColor = glowColor;
       ctx.shadowBlur = 35;
-
       ctx.beginPath();
-      ctx.ellipse(0, 0, 110, 137, 0, 0, Math.PI * 2);
-      ctx.fillStyle = "#FFFFFF";
+      ctx.ellipse(0, 0, 114, 146, 0, 0, Math.PI * 2);
+      ctx.fillStyle = borderColor;
       ctx.fill();
       ctx.restore();
 
       ctx.save();
       ctx.translate(x, y);
       ctx.rotate(rotation);
-
       ctx.beginPath();
-      ctx.ellipse(0, 0, 103, 130, 0, 0, Math.PI * 2);
+      ctx.ellipse(0, 0, 106, 138, 0, 0, Math.PI * 2);
       ctx.clip();
 
-      const scale = Math.max(206 / img.width, 260 / img.height);
+      const scale = Math.max(212 / img.width, 276 / img.height);
       const dw = img.width * scale;
       const dh = img.height * scale;
 
@@ -229,13 +227,12 @@ module.exports = {
       ctx.save();
       ctx.translate(x, y);
       ctx.rotate(rotation);
-
       ctx.beginPath();
-      ctx.ellipse(0, 0, 104, 131, 0, 0, Math.PI * 2);
-      ctx.lineWidth = 7;
-      ctx.strokeStyle = color;
-      ctx.shadowColor = color;
-      ctx.shadowBlur = 25;
+      ctx.ellipse(0, 0, 107, 139, 0, 0, Math.PI * 2);
+      ctx.lineWidth = 6;
+      ctx.strokeStyle = "#F5D7FF";
+      ctx.shadowColor = glowColor;
+      ctx.shadowBlur = 20;
       ctx.stroke();
       ctx.restore();
     };
@@ -247,7 +244,7 @@ module.exports = {
       ctx.arc(x, y, size / 2 + 5, 0, Math.PI * 2);
       ctx.fillStyle = color;
       ctx.shadowColor = color;
-      ctx.shadowBlur = 15;
+      ctx.shadowBlur = 16;
       ctx.fill();
       ctx.restore();
 
@@ -260,33 +257,32 @@ module.exports = {
 
       ctx.drawImage(
         img,
-        x - img.width * scale / 2,
-        y - img.height * scale / 2,
+        x - (img.width * scale) / 2,
+        y - (img.height * scale) / 2,
         img.width * scale,
         img.height * scale
       );
-
       ctx.restore();
     };
 
     // DRAW NAME
     const drawName = (ctx, name, x, y, color) => {
       ctx.save();
-      ctx.font = "bold 25px Arial";
+      ctx.font = "bold 26px Arial";
 
       let displayName = name;
 
       while (
         displayName.length > 4 &&
-        ctx.measureText(displayName).width > 210
+        ctx.measureText(displayName).width > 220
       ) {
         displayName = displayName.slice(0, -1);
       }
 
       if (displayName !== name) displayName += "...";
 
-      roundedPath(ctx, x - 120, y - 28, 240, 56, 18);
-      ctx.fillStyle = "rgba(20,5,40,0.95)";
+      roundedPath(ctx, x - 125, y - 28, 250, 56, 18);
+      ctx.fillStyle = "rgba(22, 6, 44, 0.95)";
       ctx.fill();
 
       ctx.lineWidth = 2.5;
@@ -297,367 +293,205 @@ module.exports = {
       ctx.textBaseline = "middle";
       ctx.fillStyle = "#FFFFFF";
       ctx.shadowColor = color;
-      ctx.shadowBlur = 12;
+      ctx.shadowBlur = 10;
       ctx.fillText(displayName, x, y);
 
       ctx.restore();
     };
 
     // CREATE KISS IMAGE
-    const createKiss = (avatar1, avatar2, name1, name2) => {
+    // left = FIRST / BLUE SIDE
+    // right = SECOND / PINK SIDE
+    const createKiss = (leftAvatar, rightAvatar, leftName, rightName) => {
       const W = 1000;
       const H = 1100;
 
       const canvas = createCanvas(W, H);
       const ctx = canvas.getContext("2d");
 
-      // BACKGROUND
       const bg = ctx.createLinearGradient(0, 0, W, H);
-      bg.addColorStop(0, "#10051F");
-      bg.addColorStop(0.5, "#54105F");
-      bg.addColorStop(1, "#160522");
+      bg.addColorStop(0, "#1D0738");
+      bg.addColorStop(0.5, "#5A1269");
+      bg.addColorStop(1, "#22073D");
 
       ctx.fillStyle = bg;
       ctx.fillRect(0, 0, W, H);
 
-      // GLOW
-      const glow = ctx.createRadialGradient(
-        500, 470, 20, 500, 470, 620
-      );
-
-      glow.addColorStop(0, "rgba(255,40,210,0.35)");
-      glow.addColorStop(1, "rgba(100,0,180,0)");
+      const glow = ctx.createRadialGradient(500, 460, 20, 500, 460, 620);
+      glow.addColorStop(0, "rgba(255, 70, 215, 0.32)");
+      glow.addColorStop(1, "rgba(100, 0, 180, 0)");
 
       ctx.fillStyle = glow;
       ctx.fillRect(0, 0, W, H);
 
-      // MOON
       ctx.save();
       ctx.shadowColor = "#FF8BFF";
-      ctx.shadowBlur = 60;
+      ctx.shadowBlur = 55;
       ctx.beginPath();
       ctx.arc(790, 185, 85, 0, Math.PI * 2);
-      ctx.fillStyle = "#FFE4FA";
+      ctx.fillStyle = "#F7D9F8";
       ctx.fill();
       ctx.restore();
 
-      // STARS
-      for (let i = 0; i < 90; i++) {
+      for (let i = 0; i < 85; i++) {
         const x = (i * 137 + 41) % W;
-        const y = (i * 83 + 29) % 850;
-
+        const y = (i * 83 + 29) % 860;
         drawStar(ctx, x, y, i % 4 === 0 ? 3 : 1.5);
       }
 
-      // HEARTS
-      drawHeart(ctx, 110, 260, 55, "#FF3DBD", -0.3);
-      drawHeart(ctx, 880, 300, 50, "#FF65DC", 0.3);
-      drawHeart(ctx, 125, 690, 38, "#FF91E8", -0.2);
-      drawHeart(ctx, 870, 690, 45, "#FF48C9", 0.2);
-      drawHeart(ctx, 500, 245, 40, "#FFB5F3");
+      drawHeart(ctx, 115, 265, 58, "#F257C8", -0.25);
+      drawHeart(ctx, 880, 300, 52, "#F257C8", 0.25);
+      drawHeart(ctx, 130, 690, 42, "#F257C8", -0.2);
+      drawHeart(ctx, 875, 690, 48, "#F257C8", 0.2);
 
-      // TITLE
       ctx.save();
       ctx.textAlign = "center";
-      ctx.shadowColor = "#FF00E5";
-      ctx.shadowBlur = 25;
+      ctx.shadowColor = "#FF2EE6";
+      ctx.shadowBlur = 22;
       ctx.fillStyle = "#FFFFFF";
       ctx.font = "bold 70px Arial";
-      ctx.fillText("KISS MOMENT", 500, 100);
+      ctx.fillText("KISS MOMENT", 500, 102);
 
       ctx.shadowBlur = 0;
       ctx.font = "italic 23px Arial";
-      ctx.fillStyle = "#FFB7F1";
+      ctx.fillStyle = "#E9B8F0";
       ctx.fillText("TWO HEARTS • ONE KISS", 500, 145);
       ctx.restore();
 
-      // BOY BODY - LEFT
+      // LEFT BODY - BLUE
       ctx.save();
-
-      const boyGradient = ctx.createLinearGradient(
-        150, 570, 470, 1030
-      );
-
-      boyGradient.addColorStop(0, "#5369B0");
-      boyGradient.addColorStop(1, "#11152F");
+      const leftGradient = ctx.createLinearGradient(140, 560, 460, 1040);
+      leftGradient.addColorStop(0, "#435899");
+      leftGradient.addColorStop(1, "#202A52");
 
       ctx.beginPath();
-      ctx.moveTo(70, 1040);
-      ctx.bezierCurveTo(95, 720, 220, 580, 405, 580);
-      ctx.bezierCurveTo(475, 590, 490, 780, 495, 1040);
+      ctx.moveTo(75, 1040);
+      ctx.bezierCurveTo(105, 720, 230, 575, 410, 575);
+      ctx.bezierCurveTo(475, 585, 490, 780, 495, 1040);
       ctx.closePath();
 
-      ctx.fillStyle = boyGradient;
+      ctx.fillStyle = leftGradient;
       ctx.fill();
 
+      ctx.strokeStyle = "#6C8AE8";
+      ctx.lineWidth = 4;
       ctx.beginPath();
-      ctx.moveTo(400, 605);
-      ctx.lineTo(495, 1040);
-      ctx.lineTo(290, 1040);
-      ctx.closePath();
-
-      ctx.fillStyle = "#26345F";
-      ctx.fill();
-
-      ctx.strokeStyle = "#8FA8FF";
-      ctx.lineWidth = 5;
-      ctx.beginPath();
-      ctx.moveTo(405, 630);
-      ctx.lineTo(455, 1000);
+      ctx.moveTo(402, 620);
+      ctx.lineTo(458, 1040);
       ctx.stroke();
-
       ctx.restore();
 
-      // GIRL DRESS - RIGHT
+      // RIGHT BODY - PINK
       ctx.save();
-
-      const girlGradient = ctx.createLinearGradient(
-        550, 570, 850, 1040
-      );
-
-      girlGradient.addColorStop(0, "#FF82D3");
-      girlGradient.addColorStop(1, "#78104F");
+      const rightGradient = ctx.createLinearGradient(540, 560, 860, 1040);
+      rightGradient.addColorStop(0, "#EB74C4");
+      rightGradient.addColorStop(1, "#9C377E");
 
       ctx.beginPath();
-      ctx.moveTo(595, 580);
-      ctx.bezierCurveTo(780, 580, 900, 720, 930, 1040);
+      ctx.moveTo(590, 575);
+      ctx.bezierCurveTo(770, 575, 895, 720, 925, 1040);
       ctx.lineTo(505, 1040);
-      ctx.bezierCurveTo(510, 780, 525, 590, 595, 580);
+      ctx.bezierCurveTo(510, 780, 525, 585, 590, 575);
       ctx.closePath();
 
-      ctx.fillStyle = girlGradient;
+      ctx.fillStyle = rightGradient;
       ctx.fill();
 
-      ctx.strokeStyle = "#FFC4ED";
-      ctx.lineWidth = 5;
+      ctx.strokeStyle = "#F5AEE0";
+      ctx.lineWidth = 4;
       ctx.beginPath();
-      ctx.moveTo(570, 690);
-      ctx.quadraticCurveTo(720, 790, 860, 680);
+      ctx.moveTo(540, 710);
+      ctx.quadraticCurveTo(730, 810, 885, 690);
       ctx.stroke();
-
       ctx.restore();
 
       // NECKS
-      ctx.fillStyle = "#C98975";
-      ctx.fillRect(365, 510, 75, 125);
-      ctx.fillRect(560, 510, 75, 125);
-
-      // BOY HAIR
-      ctx.save();
-      ctx.fillStyle = "#171126";
-      ctx.shadowColor = "#9D7BFF";
-      ctx.shadowBlur = 18;
-
-      ctx.beginPath();
-      ctx.ellipse(415, 405, 120, 150, 0, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.restore();
-
-      // GIRL HAIR
-      ctx.save();
-      ctx.fillStyle = "#38112F";
-      ctx.shadowColor = "#FF60DB";
-      ctx.shadowBlur = 22;
-
-      ctx.beginPath();
-      ctx.ellipse(585, 410, 125, 165, 0, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.restore();
-
-      // GIRL HAIR LOCKS
-      ctx.save();
-      ctx.fillStyle = "#38112F";
-
-      ctx.beginPath();
-      ctx.moveTo(510, 340);
-      ctx.bezierCurveTo(500, 450, 520, 550, 550, 630);
-      ctx.lineTo(575, 610);
-      ctx.bezierCurveTo(550, 480, 560, 400, 575, 340);
-      ctx.closePath();
-      ctx.fill();
-
-      ctx.restore();
+      ctx.fillStyle = "#D49B85";
+      ctx.fillRect(382, 515, 52, 75);
+      ctx.fillRect(566, 515, 52, 75);
 
       // FACES
-      // AVATAR1 = BOY
-      // AVATAR2 = GIRL
-      drawFace(ctx, avatar1, 420, 415, 0.18, "#A58BFF");
-      drawFace(ctx, avatar2, 580, 415, -0.18, "#FF75D9");
+      drawFace(ctx, leftAvatar, 415, 410, 0.16, "#8B7BFF", "#6878D6");
+      drawFace(ctx, rightAvatar, 585, 410, -0.16, "#FF64D8", "#D957B8");
 
-      // KISSING POINT
-      ctx.save();
-      ctx.shadowColor = "#FF00D9";
-      ctx.shadowBlur = 30;
-      ctx.fillStyle = "#FF56B9";
-
-      ctx.beginPath();
-      ctx.ellipse(500, 438, 15, 9, 0, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.restore();
-
-      // KISS SPARKLES
-      ctx.save();
-      ctx.fillStyle = "#FFFFFF";
-      ctx.shadowColor = "#FF00E5";
-      ctx.shadowBlur = 20;
-
-      ctx.beginPath();
-      ctx.arc(500, 390, 5, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.beginPath();
-      ctx.arc(480, 420, 3, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.beginPath();
-      ctx.arc(520, 420, 3, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.restore();
-
-      // HEARTS ABOVE COUPLE
-      drawHeart(ctx, 500, 285, 42, "#FF35C6");
-      drawHeart(ctx, 465, 325, 20, "#FFFFFF", -0.3);
-      drawHeart(ctx, 535, 325, 20, "#FF8AE5", 0.3);
+      // HEARTS ABOVE KISS POINT
+      drawHeart(ctx, 500, 275, 42, "#F257C8");
+      drawHeart(ctx, 500, 325, 54, "#F257C8");
 
       // ROMANTIC MESSAGE
       ctx.save();
       ctx.textAlign = "center";
-      ctx.shadowColor = "#FF00D9";
-      ctx.shadowBlur = 25;
+      ctx.shadowColor = "#FF2EE6";
+      ctx.shadowBlur = 18;
       ctx.font = "bold 48px Arial";
       ctx.fillStyle = "#FFFFFF";
       ctx.fillText("MUAHHH !", 500, 805);
 
       ctx.shadowBlur = 0;
-      ctx.font = "italic 24px Arial";
-      ctx.fillStyle = "#FFC4F1";
+      ctx.font = "italic 23px Arial";
+      ctx.fillStyle = "#E8B7F0";
       ctx.fillText("A MOMENT TO REMEMBER", 500, 850);
-
       ctx.restore();
 
       // BOTTOM PANEL
       roundedPath(ctx, 45, 910, 910, 145, 28);
-      ctx.fillStyle = "rgba(18,5,35,0.96)";
+      ctx.fillStyle = "rgba(20, 6, 38, 0.96)";
       ctx.fill();
 
       roundedPath(ctx, 45, 910, 910, 145, 28);
-      ctx.strokeStyle = "#F34BFF";
+      ctx.strokeStyle = "#E94CE8";
       ctx.lineWidth = 3;
       ctx.stroke();
 
-      // BOY AVATAR LEFT
-      drawSmallAvatar(ctx, avatar1, 135, 982, 85, "#A58BFF");
-
-      // GIRL AVATAR RIGHT
-      drawSmallAvatar(ctx, avatar2, 865, 982, 85, "#FF75D9");
-
-      // NAMES
-      drawName(ctx, name1, 350, 982, "#A58BFF");
-      drawName(ctx, name2, 650, 982, "#FF75D9");
+      drawSmallAvatar(ctx, leftAvatar, 135, 982, 84, "#8B7BFF");
+      drawName(ctx, leftName, 350, 982, "#8B7BFF");
 
       ctx.save();
       ctx.textAlign = "center";
-      ctx.font = "45px Arial";
-      ctx.fillStyle = "#FF50CE";
-      ctx.fillText("♥", 500, 998);
+      ctx.font = "42px Arial";
+      ctx.fillStyle = "#F257C8";
+      ctx.fillText("♥", 500, 996);
       ctx.restore();
+
+      drawName(ctx, rightName, 650, 982, "#FF64D8");
+      drawSmallAvatar(ctx, rightAvatar, 865, 982, 84, "#FF64D8");
 
       return canvas.toBuffer("image/png");
     };
 
     // MAIN EXECUTION
     try {
-      const [senderInfo, targetInfo] = await Promise.all([
-        getUser(senderID),
-        getUser(targetID)
+      const [firstInfo, secondInfo] = await Promise.all([
+        getUser(firstID),
+        getUser(secondID)
       ]);
 
-      // DETECT GENDER
-      const senderGender = detectGender(senderInfo);
-      const targetGender = detectGender(targetInfo);
-
-      // LOAD BOTH PROFILE PHOTOS
-      const [senderAvatar, targetAvatar] = await Promise.all([
-        getAvatar(senderID, senderInfo),
-        getAvatar(targetID, targetInfo)
+      const [firstAvatar, secondAvatar] = await Promise.all([
+        getAvatar(firstID, firstInfo),
+        getAvatar(secondID, secondInfo)
       ]);
 
-      // GET NAMES
-      const senderName = cleanName(
-        senderInfo.name || senderInfo.firstName,
+      const firstName = cleanName(
+        firstInfo.name || firstInfo.firstName,
         "Joueur1"
       );
-
-      const targetName = cleanName(
-        targetInfo.name || targetInfo.firstName,
+      const secondName = cleanName(
+        secondInfo.name || secondInfo.firstName,
         "Joueur2"
       );
 
-      // AUTOMATIC POSITION
-      // LEFT = BOY
-      // RIGHT = GIRL
-
-      let avatar1;
-      let avatar2;
-      let name1;
-      let name2;
-
-      if (
-        senderGender === "female" &&
-        targetGender === "male"
-      ) {
-        // GIRL COMMANDS BOY
-        // PUT BOY ON LEFT AND GIRL ON RIGHT
-
-        avatar1 = targetAvatar;
-        avatar2 = senderAvatar;
-
-        name1 = targetName;
-        name2 = senderName;
-
-      } else if (
-        senderGender === "male" &&
-        targetGender === "female"
-      ) {
-        // BOY COMMANDS GIRL
-        // BOY LEFT AND GIRL RIGHT
-
-        avatar1 = senderAvatar;
-        avatar2 = targetAvatar;
-
-        name1 = senderName;
-        name2 = targetName;
-
-      } else {
-        // SAME GENDER OR UNKNOWN
-        // KEEP ORIGINAL ORDER
-
-        avatar1 = senderAvatar;
-        avatar2 = targetAvatar;
-
-        name1 = senderName;
-        name2 = targetName;
-      }
-
-      // GENERATE IMAGE
       const buffer = createKiss(
-        avatar1,
-        avatar2,
-        name1,
-        name2
+        firstAvatar,
+        secondAvatar,
+        firstName,
+        secondName
       );
 
       if (!Buffer.isBuffer(buffer) || buffer.length < 100) {
         throw new Error("Canvas n'a pas créé une image valide.");
       }
 
-      // SEND IMAGE
       const imageStream = Readable.from([buffer]);
-
       imageStream.path = "kiss.png";
       imageStream.name = "kiss.png";
       imageStream.filename = "kiss.png";
@@ -665,18 +499,18 @@ module.exports = {
       imageStream.contentType = "image/png";
 
       await message.reply({
-        body: `💋 ${name1} ❤️ ${name2}\nMUAHHH ! 😘💕`,
+        body:
+          `💋 ${firstName} ❤️ ${secondName}\n` +
+          "MUAHHH ! 😘💕",
         attachment: imageStream
       });
-
     } catch (error) {
       console.error("[KISS ERROR]", error);
 
       return message.reply(
-        "❌ ERREUR KISS\n\n" +
-        (error.message || "Erreur inconnue.")
+        "❌ ERREUR KISS\n\n" + (error.message || "Erreur inconnue.")
       );
     }
   }
 };
-	
+	  
