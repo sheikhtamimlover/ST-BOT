@@ -110,7 +110,44 @@ function getCompatibilityAnalysis(percent, name1, name2) {
   return pickRandom(topPool);
 }
 
-function drawCircle(ctx, img, x, y, size) {
+function drawFallbackBackground(ctx, width, height) {
+  const grad = ctx.createLinearGradient(0, 0, width, height);
+  grad.addColorStop(0, "#1e1b4b");
+  grad.addColorStop(0.5, "#831843");
+  grad.addColorStop(1, "#312e81");
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, width, height);
+
+  ctx.fillStyle = "rgba(255, 255, 255, 0.06)";
+  ctx.beginPath();
+  ctx.arc(width * 0.25, height * 0.3, 140, 0, Math.PI * 2);
+  ctx.arc(width * 0.75, height * 0.7, 160, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function drawFallbackAvatar(ctx, x, y, size, label, accentColor) {
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(x + size / 2, y + size / 2, size / 2, 0, Math.PI * 2);
+  ctx.closePath();
+  ctx.fillStyle = accentColor;
+  ctx.fill();
+
+  ctx.fillStyle = "#ffffff";
+  ctx.font = "bold 54px Sans";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  const initial = String(label || "?").trim().charAt(0).toUpperCase() || "?";
+  ctx.fillText(initial, x + size / 2, y + size / 2 + 2);
+  ctx.restore();
+}
+
+function drawCircle(ctx, img, x, y, size, fallbackLabel, fallbackColor) {
+  if (!img) {
+    drawFallbackAvatar(ctx, x, y, size, fallbackLabel, fallbackColor);
+    return;
+  }
+
   ctx.save();
   ctx.beginPath();
   ctx.arc(x + size / 2, y + size / 2, size / 2, 0, Math.PI * 2);
@@ -118,6 +155,22 @@ function drawCircle(ctx, img, x, y, size) {
   ctx.clip();
   ctx.drawImage(img, x, y, size, size);
   ctx.restore();
+}
+
+async function safeLoadImage(url, timeoutMs = 6000) {
+  try {
+    const res = await axios.get(url, {
+      responseType: "arraybuffer",
+      timeout: timeoutMs,
+      headers: {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"
+      }
+    });
+    if (!res?.data) return null;
+    return await loadImage(Buffer.from(res.data));
+  } catch (_) {
+    return null;
+  }
 }
 
 async function resolveUser(uid, users, usersData, fallbackName = "Partenaire") {
@@ -143,7 +196,7 @@ module.exports = {
     name: "pair",
     aliases: ["couple", "match"],
     author: "Saimx69x (modifié FR)",
-    version: "2.8.0",
+    version: "2.9.0",
     role: 0,
     category: "love",
     shortDescription: {
@@ -168,7 +221,7 @@ module.exports = {
 
     try {
       const senderID = String(event.senderID);
-      const threadData = await api.getThreadInfo(event.threadID);
+      const threadData = await api.getThreadInfo(event.threadID).catch(() => null);
       const users = (threadData?.userInfo || []).map(u => ({
         ...u,
         id: String(u.id)
@@ -187,7 +240,6 @@ module.exports = {
       let person1 = null;
       let person2 = null;
 
-      // Cas A : Deux UIDs passés en argument (ex: !pair 61591931637330 61596968908039)
       if (uidMatches.length >= 2) {
         const [uidA, uidB] = uidMatches;
         if (uidA === uidB) {
@@ -199,9 +251,7 @@ module.exports = {
         }
         person1 = await resolveUser(uidA, users, usersData, "Personne 1");
         person2 = await resolveUser(uidB, users, usersData, "Personne 2");
-      }
-      // Cas B : Deux personnes @mentionnées (ex: !pair @user1 @user2)
-      else if (mentionIDs.length >= 2) {
+      } else if (mentionIDs.length >= 2) {
         const [mentionA, mentionB] = mentionIDs;
         if (mentionA === mentionB) {
           return api.sendMessage(
@@ -212,24 +262,19 @@ module.exports = {
         }
         person1 = await resolveUser(mentionA, users, usersData, "Personne 1");
         person2 = await resolveUser(mentionB, users, usersData, "Personne 2");
-      }
-      // Cas C : Comparaison entre l'expéditeur (person1) et une cible (person2)
-      else {
+      } else {
         person1 = await resolveUser(senderID, users, usersData, "Toi");
 
         let targetID = null;
 
-        // 1. Réponse à un message
         if (event.messageReply && event.messageReply.senderID) {
           targetID = String(event.messageReply.senderID);
         }
 
-        // 2. Une seule @mention
         if (!targetID && mentionIDs.length === 1) {
           targetID = mentionIDs[0];
         }
 
-        // 3. Un seul UID
         if (!targetID && uidMatches.length === 1) {
           targetID = uidMatches[0];
         }
@@ -244,7 +289,6 @@ module.exports = {
           }
           person2 = await resolveUser(targetID, users, usersData, "Partenaire");
         } else {
-          // 4. Tirage aléatoire dans le groupe (avec gestion du genre)
           const myData = users.find(user => user.id === senderID);
           const myGender = myData?.gender
             ? String(myData.gender).toUpperCase()
@@ -294,13 +338,11 @@ module.exports = {
 
       let fontMap = {};
       try {
-        const { data } = await axios.get(`${baseUrl}/21.json`);
+        const { data } = await axios.get(`${baseUrl}/21.json`, { timeout: 4000 });
         if (data && typeof data === "object") {
           fontMap = data;
         }
-      } catch (e) {
-        console.error("Erreur chargement police:", e.message);
-      }
+      } catch (_) {}
 
       const convertFont = (text) =>
         String(text)
@@ -316,19 +358,25 @@ module.exports = {
       const canvas = createCanvas(width, height);
       const ctx = canvas.getContext("2d");
 
-      const background = await loadImage("https://files.catbox.moe/29jl5s.jpg");
-      ctx.drawImage(background, 0, 0, width, height);
-
       const token = "6628568379%7Cc1e620fa708a1d5696fb991c1bde5662";
-      const firstPersonImage = await loadImage(
-        `https://graph.facebook.com/${person1.id}/picture?width=720&height=720&access_token=${token}`
-      );
-      const secondPersonImage = await loadImage(
-        `https://graph.facebook.com/${person2.id}/picture?width=720&height=720&access_token=${token}`
-      );
+      const [background, firstPersonImage, secondPersonImage] = await Promise.all([
+        safeLoadImage("https://files.catbox.moe/29jl5s.jpg"),
+        safeLoadImage(
+          `https://graph.facebook.com/${person1.id}/picture?width=720&height=720&access_token=${token}`
+        ),
+        safeLoadImage(
+          `https://graph.facebook.com/${person2.id}/picture?width=720&height=720&access_token=${token}`
+        )
+      ]);
 
-      drawCircle(ctx, firstPersonImage, 385, 40, 170);
-      drawCircle(ctx, secondPersonImage, width - 213, 190, 170);
+      if (background) {
+        ctx.drawImage(background, 0, 0, width, height);
+      } else {
+        drawFallbackBackground(ctx, width, height);
+      }
+
+      drawCircle(ctx, firstPersonImage, 385, 40, 170, rawFirstName, "#ec4899");
+      drawCircle(ctx, secondPersonImage, width - 213, 190, 170, rawSecondName, "#8b5cf6");
 
       await new Promise((resolve, reject) => {
         const out = fs.createWriteStream(outputPath);
@@ -359,18 +407,12 @@ module.exports = {
         },
         event.threadID,
         () => {
-          if (fs.existsSync(outputPath)) {
-            fs.unlinkSync(outputPath);
-          }
+          fs.unlink(outputPath, () => {});
         },
         event.messageID
       );
     } catch (error) {
-      if (fs.existsSync(outputPath)) {
-        try {
-          fs.unlinkSync(outputPath);
-        } catch (_) {}
-      }
+      fs.unlink(outputPath, () => {});
       return api.sendMessage(
         `❌ Une erreur est survenue lors de l'analyse :\n${error.message}`,
         event.threadID,
@@ -379,4 +421,4 @@ module.exports = {
     }
   }
 };
-        
+    
