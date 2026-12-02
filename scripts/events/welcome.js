@@ -14,7 +14,6 @@ const CREATOR_ID = "61593634815551";
 const CREATOR_FALLBACK = "Pedri";
 const BOT_NAME = "MR ULTIMATUM";
 
-// Cache mémoire court pour éviter de retélécharger la même photo à chaque frame
 const avatarCache = new Map();
 
 async function getAvatarBuffer(userID) {
@@ -54,6 +53,67 @@ async function getCreatorName(usersData, api) {
 	return CREATOR_FALLBACK;
 }
 
+// Extrait une couleur vive dominante depuis l'avatar (ex: rose, rouge, bleu, vert...)
+function extractDominantColor(img, fallback = { r: 78, g: 205, b: 196 }) {
+	if (!img) return fallback;
+	try {
+		const size = 36;
+		const c = createCanvas(size, size);
+		const cx = c.getContext("2d");
+		cx.drawImage(img, 0, 0, size, size);
+		const data = cx.getImageData(0, 0, size, size).data;
+
+		let vividSumR = 0, vividSumG = 0, vividSumB = 0, vividWeight = 0;
+		let softSumR = 0, softSumG = 0, softSumB = 0, softCount = 0;
+
+		for (let i = 0; i < data.length; i += 4) {
+			const a = data[i + 3];
+			if (a < 120) continue;
+
+			const r = data[i];
+			const g = data[i + 1];
+			const b = data[i + 2];
+
+			softSumR += r;
+			softSumG += g;
+			softSumB += b;
+			softCount++;
+
+			const max = Math.max(r, g, b);
+			const min = Math.min(r, g, b);
+			const sat = max === 0 ? 0 : (max - min) / max;
+
+			if (sat > 0.28 && max > 55) {
+				const weight = sat * (max / 255);
+				vividSumR += r * weight;
+				vividSumG += g * weight;
+				vividSumB += b * weight;
+				vividWeight += weight;
+			}
+		}
+
+		if (vividWeight > 0) {
+			const r = Math.min(255, Math.max(80, Math.round(vividSumR / vividWeight)));
+			const g = Math.min(255, Math.max(80, Math.round(vividSumG / vividWeight)));
+			const b = Math.min(255, Math.max(80, Math.round(vividSumB / vividWeight)));
+			return { r, g, b };
+		}
+
+		if (softCount > 0) {
+			return {
+				r: Math.min(255, Math.max(80, Math.round(softSumR / softCount))),
+				g: Math.min(255, Math.max(80, Math.round(softSumG / softCount))),
+				b: Math.min(255, Math.max(80, Math.round(softSumB / softCount)))
+			};
+		}
+	} catch (_) {}
+	return fallback;
+}
+
+function rgbStr({ r, g, b }, alpha = 1) {
+	return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
+
 function fitSingleLine(ctx, text, maxWidth, startSize, minSize, weight = "") {
 	const clean = String(text || "").trim();
 	let size = startSize;
@@ -69,10 +129,10 @@ function fitSingleLine(ctx, text, maxWidth, startSize, minSize, weight = "") {
 	return out;
 }
 
-function drawCircleAvatar(ctx, img, cx, cy, radius, borderColor, glowColor, borderWidth = 4) {
+function drawCircleAvatar(ctx, img, cx, cy, radius, borderColor, glowColor, borderWidth = 3) {
 	ctx.save();
 	ctx.shadowColor = glowColor;
-	ctx.shadowBlur = 18;
+	ctx.shadowBlur = 14;
 	ctx.beginPath();
 	ctx.arc(cx, cy, radius, 0, Math.PI * 2);
 	ctx.strokeStyle = borderColor;
@@ -99,92 +159,72 @@ function drawCircleAvatar(ctx, img, cx, cy, radius, borderColor, glowColor, bord
 	ctx.stroke();
 }
 
+// Nouveau fond émeraude / cuivre / ambre avec anneaux lumineux (distinct du style du pote)
 function renderCreatorFrame(ctx, w, h, botImg, devImg, creatorName, botName, phase) {
 	const pulse = 0.65 + 0.35 * Math.sin(phase * Math.PI * 2);
 
-	// Fond sombre cyber-néon avec rayons lumineux
-	const bg = ctx.createLinearGradient(0, 0, w, h);
-	bg.addColorStop(0, "#070b14");
-	bg.addColorStop(0.55, "#12132b");
-	bg.addColorStop(1, "#091826");
+	const bg = ctx.createRadialGradient(w * 0.5, h * 0.55, 15, w * 0.5, h * 0.5, w * 0.75);
+	bg.addColorStop(0, "#102826");
+	bg.addColorStop(0.55, "#091518");
+	bg.addColorStop(1, "#05090d");
 	ctx.fillStyle = bg;
 	ctx.fillRect(0, 0, w, h);
 
-	const aura = ctx.createRadialGradient(w * 0.5, h * 0.56, 20, w * 0.5, h * 0.56, 170 + pulse * 25);
-	aura.addColorStop(0, `rgba(168, 85, 247, ${(0.25 * pulse).toFixed(2)})`);
-	aura.addColorStop(0.5, `rgba(250, 204, 21, ${(0.12 * pulse).toFixed(2)})`);
-	aura.addColorStop(1, "rgba(0, 0, 0, 0)");
-	ctx.fillStyle = aura;
-	ctx.fillRect(0, 0, w, h);
+	const devCx = w / 2, devCy = 148, devR = 43;
 
-	// Faisceaux lumineux diagonaux
-	ctx.save();
-	for (let i = 0; i < 3; i++) {
-		const offset = ((phase * 140 + i * 190) % (w + 200)) - 100;
-		const rayGrad = ctx.createLinearGradient(offset, 0, offset + 120, h);
-		rayGrad.addColorStop(0, "rgba(56, 189, 248, 0)");
-		rayGrad.addColorStop(0.5, i === 1 ? "rgba(250, 204, 21, 0.08)" : "rgba(168, 85, 247, 0.08)");
-		rayGrad.addColorStop(1, "rgba(56, 189, 248, 0)");
-		ctx.fillStyle = rayGrad;
+	// Anneaux lumineux concentriques autour de l'avatar développeur
+	for (let r = 1; r <= 2; r++) {
+		const ringRadius = devR + r * 14 + pulse * 4;
+		ctx.strokeStyle = r === 1
+			? `rgba(245, 158, 11, ${(0.22 * pulse).toFixed(2)})`
+			: `rgba(16, 185, 129, ${(0.18 * pulse).toFixed(2)})`;
+		ctx.lineWidth = 1.5;
 		ctx.beginPath();
-		ctx.moveTo(offset, 0);
-		ctx.lineTo(offset + 70, 0);
-		ctx.lineTo(offset - 30, h);
-		ctx.lineTo(offset - 100, h);
-		ctx.closePath();
-		ctx.fill();
+		ctx.arc(devCx, devCy, ringRadius, 0, Math.PI * 2);
+		ctx.stroke();
 	}
-	ctx.restore();
 
-	// Étincelles lumineuses
-	for (let i = 0; i < 16; i++) {
-		const px = ((i * 59 + phase * 65) % (w - 30)) + 15;
-		const py = h - (((i * 41 + phase * h * 1.15) % (h - 20)) + 10);
-		const pr = 1.4 + (i % 2) * 1.2;
+	// Points brillants en orbite
+	for (let i = 0; i < 12; i++) {
+		const angle = phase * Math.PI * 2 + (i * Math.PI) / 6;
+		const dist = 66 + (i % 3) * 26;
+		const px = devCx + Math.cos(angle) * dist;
+		const py = devCy + Math.sin(angle) * (dist * 0.72);
 		const alpha = 0.25 + 0.7 * Math.abs(Math.sin(phase * Math.PI * 2 + i));
-		ctx.fillStyle = i % 2 === 0 ? `rgba(56, 189, 248, ${alpha.toFixed(2)})` : `rgba(250, 204, 21, ${alpha.toFixed(2)})`;
+		ctx.fillStyle = i % 2 === 0 ? `rgba(251, 191, 36, ${alpha.toFixed(2)})` : `rgba(52, 211, 153, ${alpha.toFixed(2)})`;
 		ctx.beginPath();
-		ctx.arc(px, py, pr, 0, Math.PI * 2);
+		ctx.arc(px, py, 1.6, 0, Math.PI * 2);
 		ctx.fill();
 	}
 
-	// Badge bot en haut à gauche
-	const topCx = 54, topCy = 48, topR = 24;
-	drawCircleAvatar(ctx, botImg, topCx, topCy, topR, "#38bdf8", `rgba(56, 189, 248, ${pulse.toFixed(2)})`, 3);
+	// En-tête en haut à gauche : avatar + nom du bot
+	const topCx = 40, topCy = 36, topR = 18;
+	drawCircleAvatar(ctx, botImg, topCx, topCy, topR, "#34d399", `rgba(52, 211, 153, ${pulse.toFixed(2)})`, 2);
 
 	ctx.textAlign = "left";
 	ctx.fillStyle = "#ffffff";
-	ctx.fillText(fitSingleLine(ctx, cleanCanvasText(botName, "MR ULTIMATUM"), 250, 20, 14, "bold"), topCx + topR + 12, topCy + 7);
+	ctx.fillText(fitSingleLine(ctx, cleanCanvasText(botName, "MR ULTIMATUM"), 190, 15, 11, "bold"), topCx + topR + 10, topCy + 5);
 
-	// Titre DEVELOPED BY + ligne décorative
+	// Titre DEVELOPED BY centré
 	ctx.textAlign = "center";
 	ctx.save();
-	ctx.shadowColor = "#facc15";
-	ctx.shadowBlur = 12 + pulse * 8;
-	ctx.fillStyle = "#facc15";
-	ctx.font = "bold 23px Sans";
-	ctx.fillText("DEVELOPED BY", w / 2, 108);
+	ctx.shadowColor = "#f59e0b";
+	ctx.shadowBlur = 10 + pulse * 6;
+	ctx.fillStyle = "#fbbf24";
+	ctx.font = "bold 17px Sans";
+	ctx.fillText("DEVELOPED BY", w / 2, 78);
 	ctx.restore();
 
-	ctx.strokeStyle = `rgba(250, 204, 21, ${(0.45 + 0.4 * pulse).toFixed(2)})`;
-	ctx.lineWidth = 2;
-	ctx.beginPath();
-	ctx.moveTo(w / 2 - 85, 122);
-	ctx.lineTo(w / 2 + 85, 122);
-	ctx.stroke();
+	drawCircleAvatar(ctx, devImg, devCx, devCy, devR, "#fbbf24", `rgba(251, 191, 36, ${pulse.toFixed(2)})`, 3);
 
-	// Avatar créateur centré
-	const devCx = w / 2, devCy = 198, devR = 58;
-	drawCircleAvatar(ctx, devImg, devCx, devCy, devR, "#facc15", `rgba(250, 204, 21, ${pulse.toFixed(2)})`, 4);
-
-	// Nom créateur bien centré sans coupure
+	// Nom du créateur centré sans coupure
 	ctx.textAlign = "center";
 	ctx.fillStyle = "#ffffff";
-	ctx.fillText(fitSingleLine(ctx, cleanCanvasText(creatorName, CREATOR_FALLBACK), w - 80, 25, 16, "bold"), w / 2, devCy + devR + 34);
+	ctx.fillText(fitSingleLine(ctx, cleanCanvasText(creatorName, CREATOR_FALLBACK), w - 60, 19, 13, "bold"), w / 2, devCy + devR + 25);
 }
 
 async function generateCreatorAnimated({ botID, creatorID, creatorName, botName }) {
-	const w = 640, h = 300;
+	const w = 480, h = 225;
 	const cacheDir = path.join(__dirname, "cache");
 	if (!fs.existsSync(cacheDir)) fs.mkdirSync(cacheDir, { recursive: true });
 
@@ -213,10 +253,10 @@ async function generateCreatorAnimated({ botID, creatorID, creatorName, botName 
 	encoder.createReadStream().pipe(outStream);
 	encoder.start();
 	encoder.setRepeat(0);
-	encoder.setDelay(95);
-	encoder.setQuality(15);
+	encoder.setDelay(110);
+	encoder.setQuality(20);
 
-	const frames = 8;
+	const frames = 5;
 	for (let f = 0; f < frames; f++) {
 		renderCreatorFrame(ctx, w, h, botImg, devImg, creatorName, botName, f / frames);
 		encoder.addFrame(ctx);
@@ -231,90 +271,81 @@ async function generateCreatorAnimated({ botID, creatorID, creatorName, botName 
 	return gifPath;
 }
 
-function renderWelcomeFrame(ctx, w, h, img, { displayName, threadName, memberNumber, totalMembers, totalAdmins, addedByName, timeString }, phase) {
+// Bannière lumineuse dont la couleur suit la photo de profil du membre ajouté
+function renderWelcomeFrame(ctx, w, h, img, accent, { displayName, threadName, memberNumber, totalMembers, totalAdmins, addedByName, timeString }, phase) {
 	const pulse = 0.65 + 0.35 * Math.sin(phase * Math.PI * 2);
 
 	const grad = ctx.createLinearGradient(0, 0, w, h);
-	grad.addColorStop(0, "#08141c");
-	grad.addColorStop(0.55, "#112c38");
-	grad.addColorStop(1, "#0b222c");
+	grad.addColorStop(0, "#090c14");
+	grad.addColorStop(0.55, rgbStr(accent, 0.16));
+	grad.addColorStop(1, "#070a10");
 	ctx.fillStyle = grad;
 	ctx.fillRect(0, 0, w, h);
 
-	// Halo lumineux derrière l'avatar
-	const avSize = 156, avX = 48, avY = (h - avSize) / 2;
+	const avSize = 112, avX = 34, avY = (h - avSize) / 2;
 	const avCx = avX + avSize / 2, avCy = avY + avSize / 2;
 
-	const glow = ctx.createRadialGradient(avCx, avCy, 10, avCx, avCy, 125 + pulse * 18);
-	glow.addColorStop(0, `rgba(78, 205, 196, ${(0.35 * pulse).toFixed(2)})`);
-	glow.addColorStop(1, "rgba(78, 205, 196, 0)");
+	// Halo lumineux dynamique de la couleur du profil
+	const glow = ctx.createRadialGradient(avCx, avCy, 8, avCx, avCy, 95 + pulse * 14);
+	glow.addColorStop(0, rgbStr(accent, (0.38 * pulse).toFixed(2)));
+	glow.addColorStop(1, rgbStr(accent, 0));
 	ctx.fillStyle = glow;
-	ctx.fillRect(0, 0, 320, h);
+	ctx.fillRect(0, 0, 230, h);
 
-	// Particules lumineuses
-	for (let i = 0; i < 16; i++) {
-		const px = ((i * 53 + phase * 75) % (w - 24)) + 12;
-		const py = h - (((i * 37 + phase * h * 1.2) % (h - 16)) + 8);
-		const pr = 1.3 + (i % 2) * 1.2;
+	// Particules lumineuses assorties à l'avatar
+	for (let i = 0; i < 12; i++) {
+		const px = ((i * 43 + phase * 60) % (w - 20)) + 10;
+		const py = h - (((i * 29 + phase * h * 1.1) % (h - 14)) + 7);
 		const alpha = 0.25 + 0.7 * Math.abs(Math.sin(phase * Math.PI * 2 + i));
-		ctx.fillStyle = i % 2 === 0 ? `rgba(78, 205, 196, ${alpha.toFixed(2)})` : `rgba(255, 230, 109, ${alpha.toFixed(2)})`;
+		ctx.fillStyle = i % 3 === 0 ? `rgba(255, 255, 255, ${alpha.toFixed(2)})` : rgbStr(accent, alpha.toFixed(2));
 		ctx.beginPath();
-		ctx.arc(px, py, pr, 0, Math.PI * 2);
+		ctx.arc(px, py, 1.5 + (i % 2), 0, Math.PI * 2);
 		ctx.fill();
 	}
 
-	// Bordure lumineuse animée
+	// Bordure lumineuse dynamique
 	ctx.save();
-	ctx.shadowColor = "#4ecdc4";
-	ctx.shadowBlur = 10 + pulse * 8;
-	ctx.strokeStyle = "#4ecdc4";
-	ctx.lineWidth = 4;
-	ctx.strokeRect(14, 14, w - 28, h - 28);
+	ctx.shadowColor = rgbStr(accent, 0.9);
+	ctx.shadowBlur = 8 + pulse * 6;
+	ctx.strokeStyle = rgbStr(accent, 0.95);
+	ctx.lineWidth = 3;
+	ctx.strokeRect(10, 10, w - 20, h - 20);
 	ctx.restore();
 
-	drawCircleAvatar(ctx, img, avCx, avCy, avSize / 2, "#ffffff", `rgba(78, 205, 196, ${pulse.toFixed(2)})`, 4);
-
-	// Balayage lumineux traversant la carte
-	const sweepX = -140 + phase * (w + 280);
-	const sweepGrad = ctx.createLinearGradient(sweepX - 65, 0, sweepX + 65, 0);
-	sweepGrad.addColorStop(0, "rgba(255, 255, 255, 0)");
-	sweepGrad.addColorStop(0.5, "rgba(255, 255, 255, 0.08)");
-	sweepGrad.addColorStop(1, "rgba(255, 255, 255, 0)");
-	ctx.fillStyle = sweepGrad;
-	ctx.fillRect(0, 0, w, h);
+	drawCircleAvatar(ctx, img, avCx, avCy, avSize / 2, "#ffffff", rgbStr(accent, pulse.toFixed(2)), 3);
 
 	ctx.textAlign = "right";
-	ctx.fillStyle = "#a8dadc";
-	ctx.font = "bold 16px Sans";
-	ctx.fillText(cleanCanvasText(timeString, "00:00"), w - 28, 48);
+	ctx.fillStyle = "#e2e8f0";
+	ctx.font = "bold 12px Sans";
+	ctx.fillText(cleanCanvasText(timeString, "00:00"), w - 20, 34);
 
-	const tx = 232, maxW = w - tx - 28;
+	const tx = 166, maxW = w - tx - 20;
 	ctx.textAlign = "left";
 
 	ctx.save();
-	ctx.shadowColor = "#4ecdc4";
-	ctx.shadowBlur = 8 + pulse * 6;
-	ctx.fillStyle = "#4ecdc4";
-	ctx.font = "bold 26px Sans";
-	ctx.fillText("BIENVENUE", tx, 52);
+	ctx.shadowColor = rgbStr(accent, 0.85);
+	ctx.shadowBlur = 7 + pulse * 5;
+	ctx.fillStyle = rgbStr(accent, 1);
+	ctx.font = "bold 20px Sans";
+	ctx.fillText("BIENVENUE", tx, 38);
 	ctx.restore();
 
 	ctx.fillStyle = "#ffffff";
-	ctx.fillText(fitSingleLine(ctx, cleanCanvasText(displayName, "Nouveau membre"), maxW, 28, 18, "bold"), tx, 94);
+	ctx.fillText(fitSingleLine(ctx, cleanCanvasText(displayName, "Nouveau membre"), maxW, 21, 14, "bold"), tx, 68);
 
-	ctx.fillStyle = "#e0f7fa";
-	ctx.fillText(fitSingleLine(ctx, `Groupe : ${cleanCanvasText(threadName, "Groupe")}`, maxW, 18, 14), tx, 136);
+	ctx.fillStyle = "#f1f5f9";
+	ctx.fillText(fitSingleLine(ctx, `Groupe : ${cleanCanvasText(threadName, "Groupe")}`, maxW, 13, 11), tx, 98);
 
-	ctx.fillStyle = "#ffe66d";
-	ctx.fillText(fitSingleLine(ctx, `Ajouté par : ${cleanCanvasText(addedByName, "Inconnu")}`, maxW, 17, 13), tx, 174);
+	ctx.fillStyle = rgbStr(accent, 0.95);
+	ctx.fillText(fitSingleLine(ctx, `Ajouté par : ${cleanCanvasText(addedByName, "Inconnu")}`, maxW, 13, 11), tx, 125);
 
-	ctx.fillStyle = "#b2ebf2";
-	ctx.font = "15px Sans";
-	ctx.fillText(fitSingleLine(ctx, `Membre #${memberNumber} • Total : ${totalMembers} • Admins : ${totalAdmins}`, maxW, 15, 12), tx, 214);
+	ctx.fillStyle = "#cbd5e1";
+	ctx.font = "12px Sans";
+	ctx.fillText(fitSingleLine(ctx, `Membre #${memberNumber} • Total : ${totalMembers} • Admins : ${totalAdmins}`, maxW, 12, 10), tx, 154);
 }
 
 async function generateWelcomeImage({ userID, displayName, threadName, memberNumber, totalMembers, totalAdmins, addedByName, timeString }) {
-	const w = 680, h = 260;
+	const w = 480, h = 190;
 	const cacheDir = path.join(__dirname, "cache");
 	if (!fs.existsSync(cacheDir)) fs.mkdirSync(cacheDir, { recursive: true });
 
@@ -323,12 +354,13 @@ async function generateWelcomeImage({ userID, displayName, threadName, memberNum
 		img = await loadImage(await getAvatarBuffer(userID));
 	} catch (_) {}
 
+	const accent = extractDominantColor(img);
 	const canvas = createCanvas(w, h);
 	const ctx = canvas.getContext("2d");
 	const payload = { displayName, threadName, memberNumber, totalMembers, totalAdmins, addedByName, timeString };
 
 	if (!GifEncoder) {
-		renderWelcomeFrame(ctx, w, h, img, payload, 0.25);
+		renderWelcomeFrame(ctx, w, h, img, accent, payload, 0.25);
 		const pngPath = path.join(cacheDir, `welcome_${Date.now()}_${Math.random().toString(36).slice(2, 7)}.png`);
 		fs.writeFileSync(pngPath, canvas.toBuffer("image/png"));
 		return pngPath;
@@ -341,12 +373,12 @@ async function generateWelcomeImage({ userID, displayName, threadName, memberNum
 	encoder.createReadStream().pipe(outStream);
 	encoder.start();
 	encoder.setRepeat(0);
-	encoder.setDelay(95);
-	encoder.setQuality(15);
+	encoder.setDelay(110);
+	encoder.setQuality(20);
 
-	const frames = 8;
+	const frames = 5;
 	for (let f = 0; f < frames; f++) {
-		renderWelcomeFrame(ctx, w, h, img, payload, f / frames);
+		renderWelcomeFrame(ctx, w, h, img, accent, payload, f / frames);
 		encoder.addFrame(ctx);
 	}
 	encoder.finish();
@@ -359,17 +391,15 @@ async function generateWelcomeImage({ userID, displayName, threadName, memberNum
 	return gifPath;
 }
 
-// Message propre, sans faute et calibré pour Messenger
 function buildStylishIntroMessage(prefix) {
 	return [
-		"╭────────────────────╮",
-		"  MERCI DE M'AVOIR",
-		"  AJOUTÉ AU GROUPE",
-		"╰────────────────────╯",
-		"┃",
-		`┃ • Préfixe du bot : 【 ${prefix} 】`,
-		`┃ • Liste des commandes : tapez ${prefix}help`,
-		"┗────────────────────"
+		"★═══════════════════★",
+		"  BOT OPÉRATIONNEL",
+		"★═══════════════════★",
+		"",
+		`  - Préfixe : 【 ${prefix} 】`,
+		`  - Aide : tapez ${prefix}help`,
+		"★═══════════════════★"
 	].join("\n");
 }
 
@@ -394,21 +424,21 @@ async function sendBotAddedSequence(api, usersData, threadID, prefix) {
 
 	if (mediaPath) {
 		await api.sendMessage({ attachment: fs.createReadStream(mediaPath) }, threadID);
-		setTimeout(() => fs.existsSync(mediaPath) && fs.unlinkSync(mediaPath), 8000);
+		setTimeout(() => fs.existsSync(mediaPath) && fs.unlinkSync(mediaPath), 6000);
 	}
 }
 
 module.exports = {
 	config: {
 		name: "welcome",
-		version: "4.0.0",
+		version: "4.1.0",
 		author: "MR ULTIMATUM",
 		category: "events"
 	},
 
 	langs: {
 		fr: {
-			welcomeMessage: "Merci de m'avoir ajouté au groupe."
+			welcomeMessage: "Bot opérationnel."
 		}
 	},
 
@@ -439,19 +469,19 @@ module.exports = {
 										await api.sendMessage(msg, notifyID).catch(() => {});
 									}
 								} catch (_) {}
-							}, 2500);
+							}, 1500);
 						}
 
 						if (threadApproval.sendThreadMessage !== false) {
 							setTimeout(() => {
 								api.sendMessage(`⚠️ Ce groupe n'est pas encore approuvé. Tapez "${prefix}help" après approbation.`, threadID).catch(() => {});
-							}, 4000);
+							}, 2500);
 						}
 						return null;
 					}
 				}
 
-				setTimeout(() => sendBotAddedSequence(api, usersData, threadID, prefix).catch(console.error), 500);
+				setTimeout(() => sendBotAddedSequence(api, usersData, threadID, prefix).catch(console.error), 250);
 				return null;
 			}
 
@@ -521,10 +551,10 @@ module.exports = {
 						attachment: fs.createReadStream(imgPath)
 					});
 
-					setTimeout(() => fs.existsSync(imgPath) && fs.unlinkSync(imgPath), 8000);
-					if (i < validUsers.length - 1) await new Promise((r) => setTimeout(r, 400));
+					setTimeout(() => fs.existsSync(imgPath) && fs.unlinkSync(imgPath), 6000);
+					if (i < validUsers.length - 1) await new Promise((r) => setTimeout(r, 200));
 				}
-			}, 700);
+			}, 350);
 		};
 	}
 };
