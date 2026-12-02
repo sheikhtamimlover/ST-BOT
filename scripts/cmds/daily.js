@@ -14,8 +14,8 @@ async function getAvatarBuffer(userID) {
 	const key = String(userID);
 	if (avatarCache.has(key)) return avatarCache.get(key);
 
-	const url = `https://graph.facebook.com/${key}/picture?width=512&height=512&access_token=6628568379%7Cc1e620fa708a1d5696fb991c1bde5662`;
-	const res = await fetch(url);
+	const url = `https://graph.facebook.com/${key}/picture?width=256&height=256&access_token=6628568379%7Cc1e620fa708a1d5696fb991c1bde5662`;
+	const res = await fetch(url, { signal: AbortSignal.timeout(1500) });
 	if (!res.ok) throw new Error("Impossible de charger l'avatar");
 	const buf = Buffer.from(await res.arrayBuffer());
 
@@ -42,7 +42,7 @@ function fitText(ctx, text, maxWidth, startSize, minSize, weight = "") {
 function drawAvatarCircle(ctx, img, cx, cy, radius, borderColor, glowColor) {
 	ctx.save();
 	ctx.shadowColor = glowColor;
-	ctx.shadowBlur = 14;
+	ctx.shadowBlur = 12;
 	ctx.beginPath();
 	ctx.arc(cx, cy, radius, 0, Math.PI * 2);
 	ctx.strokeStyle = borderColor;
@@ -79,7 +79,7 @@ async function encodeGifFromFrames(w, h, prefix, totalFrames, drawFrameFn) {
 	if (!GifEncoder) {
 		drawFrameFn(ctx, 0.25, 0);
 		const pngPath = path.join(cacheDir, `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}.png`);
-		fs.writeFileSync(pngPath, canvas.toBuffer("image/png"));
+		await fs.promises.writeFile(pngPath, canvas.toBuffer("image/png"));
 		return pngPath;
 	}
 
@@ -90,8 +90,8 @@ async function encodeGifFromFrames(w, h, prefix, totalFrames, drawFrameFn) {
 	encoder.createReadStream().pipe(outStream);
 	encoder.start();
 	encoder.setRepeat(0);
-	encoder.setDelay(110);
-	encoder.setQuality(20);
+	encoder.setDelay(75);
+	encoder.setQuality(25);
 
 	for (let f = 0; f < totalFrames; f++) {
 		drawFrameFn(ctx, f / totalFrames, f);
@@ -145,8 +145,8 @@ function renderGiftRewardFrame(ctx, w, h, img, { userName, coinText, expText, st
 	}
 	ctx.restore();
 
-	// Particules et étincelles animées sur toute la carte (y compris les côtés)
-	for (let i = 0; i < 16; i++) {
+	// Particules et étincelles animées sur toute la carte
+	for (let i = 0; i < 14; i++) {
 		const px = ((i * 43 + phase * 75) % (w - 20)) + 10;
 		const py = h - (((i * 29 + phase * h * 1.15) % (h - 14)) + 7);
 		const a = 0.25 + 0.65 * Math.abs(Math.sin(phase * Math.PI * 2 + i));
@@ -167,7 +167,6 @@ function renderGiftRewardFrame(ctx, w, h, img, { userName, coinText, expText, st
 
 	drawAvatarCircle(ctx, img, cx, cy, avSize / 2, borderCol, glowRgba);
 
-	// Panneau sombre derrière le texte pour une lecture parfaite
 	const tx = 172;
 	const panelW = w - tx - 18;
 	const panelH = h - 28;
@@ -193,7 +192,7 @@ function renderGiftRewardFrame(ctx, w, h, img, { userName, coinText, expText, st
 
 	ctx.fillStyle = accentCol;
 	ctx.font = "bold 13px Sans";
-	ctx.fillText(fitText(ctx, `Série : x${streak} • Prime : ${chancePercent}% • Cycle : 4h`, maxW, 13, 10, "bold"), tx, 136);
+	ctx.fillText(fitText(ctx, `Série : x${streak} • Prime : ${chancePercent}% • Cycle : 24h`, maxW, 13, 10, "bold"), tx, 136);
 
 	ctx.fillStyle = "#93c5fd";
 	ctx.font = "12px Sans";
@@ -210,12 +209,12 @@ async function generateGiftRewardGif(payload) {
 		img = await loadImage(await getAvatarBuffer(payload.userID));
 	} catch (_) {}
 
-	return encodeGifFromFrames(w, h, "daily_gift", 5, (ctx, phase) => {
+	return encodeGifFromFrames(w, h, "daily_gift", 3, (ctx, phase) => {
 		renderGiftRewardFrame(ctx, w, h, img, payload, phase);
 	});
 }
 
-// 2. GIF cadeau déjà récupéré avec effets animés (sans compte à rebours)
+// 2. GIF cadeau déjà récupéré avec effets animés
 function renderGiftAlreadyFrame(ctx, w, h, img, { userName, nextTimeStr }, phase) {
 	const pulse = 0.65 + 0.35 * Math.sin(phase * Math.PI * 2);
 	const accent = "#fb7185";
@@ -234,7 +233,7 @@ function renderGiftAlreadyFrame(ctx, w, h, img, { userName, nextTimeStr }, phase
 	const cx = avX + avSize / 2;
 	const cy = avY + avSize / 2;
 
-	for (let i = 0; i < 14; i++) {
+	for (let i = 0; i < 12; i++) {
 		const px = ((i * 41 + phase * 65) % (w - 20)) + 10;
 		const py = h - (((i * 29 + phase * h * 1.15) % (h - 14)) + 7);
 		const a = 0.22 + 0.65 * Math.abs(Math.sin(phase * Math.PI * 2 + i));
@@ -279,7 +278,7 @@ function renderGiftAlreadyFrame(ctx, w, h, img, { userName, nextTimeStr }, phase
 
 	ctx.fillStyle = "#cbd5e1";
 	ctx.font = "12px Sans";
-	ctx.fillText(fitText(ctx, "Cycle automatique : toutes les 4 heures", maxW, 12, 10), tx, 138);
+	ctx.fillText(fitText(ctx, "Cycle automatique : toutes les 24 heures", maxW, 12, 10), tx, 138);
 
 	ctx.fillStyle = "#94a3b8";
 	ctx.font = "12px Sans";
@@ -296,7 +295,7 @@ async function generateGiftAlreadyGif(payload) {
 		img = await loadImage(await getAvatarBuffer(payload.userID));
 	} catch (_) {}
 
-	return encodeGifFromFrames(w, h, "daily_already", 5, (ctx, phase) => {
+	return encodeGifFromFrames(w, h, "daily_already", 3, (ctx, phase) => {
 		renderGiftAlreadyFrame(ctx, w, h, img, payload, phase);
 	});
 }
@@ -320,7 +319,7 @@ function renderGiftResetFrame(ctx, w, h, img, { userName }, phase) {
 	const cx = avX + avSize / 2;
 	const cy = avY + avSize / 2;
 
-	for (let i = 0; i < 14; i++) {
+	for (let i = 0; i < 12; i++) {
 		const px = ((i * 43 + phase * 70) % (w - 20)) + 10;
 		const py = h - (((i * 29 + phase * h * 1.15) % (h - 14)) + 7);
 		const a = 0.22 + 0.65 * Math.abs(Math.sin(phase * Math.PI * 2 + i));
@@ -369,7 +368,7 @@ function renderGiftResetFrame(ctx, w, h, img, { userName }, phase) {
 
 	ctx.fillStyle = "#93c5fd";
 	ctx.font = "12px Sans";
-	ctx.fillText(fitText(ctx, "Prochain cycle automatique : toutes les 4h", maxW, 12, 10), tx, 160);
+	ctx.fillText(fitText(ctx, "Prochain cycle automatique : toutes les 24h", maxW, 12, 10), tx, 160);
 
 	ctx.restore();
 }
@@ -382,7 +381,7 @@ async function generateGiftResetGif(payload) {
 		img = await loadImage(await getAvatarBuffer(payload.userID));
 	} catch (_) {}
 
-	return encodeGifFromFrames(w, h, "daily_reset", 5, (ctx, phase) => {
+	return encodeGifFromFrames(w, h, "daily_reset", 3, (ctx, phase) => {
 		renderGiftResetFrame(ctx, w, h, img, payload, phase);
 	});
 }
@@ -391,11 +390,11 @@ module.exports = {
 	config: {
 		name: "daily",
 		aliases: ["quotidien", "bonus"],
-		version: "3.7",
+		version: "3.8",
 		author: "Pedro",
-		countDown: 5,
+		countDown: 2,
 		role: 0,
-		description: "Récupérer sa récompense quotidienne",
+		description: "Récupérer sa récompense quotidienne (24h)",
 		category: "game",
 		guide: {
 			fr: "{pn} : Récupérer ton cadeau\n{pn} info : Voir les récompenses\n{pn} reset : Réinitialiser ton compteur"
@@ -476,7 +475,10 @@ module.exports = {
 			} catch (_) {}
 			try {
 				if (typeof api?.getUserInfo === "function") {
-					const info = await api.getUserInfo(uid);
+					const info = await Promise.race([
+						api.getUserInfo(uid),
+						new Promise((_, reject) => setTimeout(() => reject(new Error("timeout")), 1200))
+					]);
 					if (info?.[uid]?.name) return info[uid].name;
 				}
 			} catch (_) {}
@@ -491,8 +493,9 @@ module.exports = {
 			const maxBonusChance = 0.75;
 			const expBase = 500;
 
-			const cooldown = 4 * 60 * 60 * 1000;
-			const streakWindow = 8 * 60 * 60 * 1000;
+			// Cycle de 24 heures
+			const cooldown = 24 * 60 * 60 * 1000;
+			const streakWindow = 48 * 60 * 60 * 1000;
 
 			const moneyFormat = (n) => Number(n).toLocaleString("fr-FR");
 
@@ -506,7 +509,7 @@ module.exports = {
 			const { senderID } = event;
 			const subCmd = (args[0] || "").toLowerCase();
 
-			// Reset : texte + GIF animé
+			// Reset : texte + GIF animé rapide
 			if (["reset", "clear", "restart"].includes(subCmd)) {
 				const userData = await usersData.get(senderID);
 				const userDataInfo = { ...(userData?.data || {}) };
@@ -539,7 +542,7 @@ module.exports = {
 						attachment: fs.createReadStream(gifPath)
 					});
 					setTimeout(() => {
-						if (fs.existsSync(gifPath)) fs.unlinkSync(gifPath);
+						if (fs.existsSync(gifPath)) fs.unlink(gifPath, () => {});
 					}, 8000);
 					return sent;
 				}
@@ -557,7 +560,7 @@ module.exports = {
 					"┃ ⭐ EXP : +" + moneyFormat(expBase) + "\n" +
 					"┃ 🎯 Chance : 25% -> 75%\n" +
 					"┃ 🔥 Série : +5% / tour\n" +
-					"┃ ⏰ Cycle : 4 heures\n" +
+					"┃ ⏰ Cycle : 24 heures\n" +
 					"┃ 🌍 Zone : Kinshasa\n" +
 					"┃\n" +
 					"╰━━━━━━━━━━━━━━━━━━━━╯";
@@ -569,7 +572,7 @@ module.exports = {
 			const now = moment.tz("Africa/Kinshasa").valueOf();
 			const lastGet = userData?.data?.lastTimeGetReward;
 
-			// Déjà récupéré : texte + GIF animé
+			// Déjà récupéré : texte + GIF animé rapide
 			if (typeof lastGet === "number" && now - lastGet < cooldown) {
 				const targetTs = lastGet + cooldown;
 				const nextTimeStr = moment
@@ -595,7 +598,7 @@ module.exports = {
 						attachment: fs.createReadStream(gifPath)
 					});
 					setTimeout(() => {
-						if (fs.existsSync(gifPath)) fs.unlinkSync(gifPath);
+						if (fs.existsSync(gifPath)) fs.unlink(gifPath, () => {});
 					}, 8000);
 					return sent;
 				}
@@ -603,7 +606,7 @@ module.exports = {
 				return message.reply(alreadyText);
 			}
 
-			// Récupération du gift : texte + GIF bleu animé
+			// Récupération du gift : texte + GIF bleu animé rapide
 			let nextStreak = 1;
 			if (typeof lastGet === "number" && now - lastGet <= streakWindow) {
 				nextStreak = Number(userData?.data?.dailyStreak || 0) + 1;
@@ -627,27 +630,24 @@ module.exports = {
 			userDataInfo.lastTimeGetReward = now;
 			userDataInfo.dailyStreak = nextStreak;
 
-			await usersData.set(senderID, {
-				data: userDataInfo
-			});
-
 			const currentMoney = Number(userData?.money || 0);
-			if (typeof usersData.addMoney === "function") {
-				await usersData.addMoney(senderID, getCoin);
-			} else {
-				await usersData.set(senderID, {
-					money: currentMoney + getCoin
-				});
-			}
-
 			const currentExp = Number(userData?.exp || 0);
-			if (typeof usersData.addExp === "function") {
-				await usersData.addExp(senderID, getExp);
-			} else {
-				await usersData.set(senderID, {
-					exp: currentExp + getExp
-				});
-			}
+
+			// Mise à jour base de données et résolution du nom en parallèle
+			const dbTasks = [
+				usersData.set(senderID, { data: userDataInfo }),
+				typeof usersData.addMoney === "function"
+					? usersData.addMoney(senderID, getCoin)
+					: usersData.set(senderID, { money: currentMoney + getCoin }),
+				typeof usersData.addExp === "function"
+					? usersData.addExp(senderID, getExp)
+					: usersData.set(senderID, { exp: currentExp + getExp })
+			];
+
+			const [, , , playerName] = await Promise.all([
+				...dbTasks,
+				resolvePlayerName(senderID, userData?.name)
+			]);
 
 			const chancePercent = Math.round(currentChance * 100);
 			const coinText = moneyFormat(getCoin);
@@ -655,8 +655,6 @@ module.exports = {
 			const replyText = isBonus
 				? safeGetLang("receivedBonus", coinText, expText, nextStreak, chancePercent)
 				: safeGetLang("received", coinText, expText, nextStreak, chancePercent);
-
-			const playerName = await resolvePlayerName(senderID, userData?.name);
 
 			let gifPath = null;
 			try {
@@ -679,7 +677,7 @@ module.exports = {
 					attachment: fs.createReadStream(gifPath)
 				});
 				setTimeout(() => {
-					if (fs.existsSync(gifPath)) fs.unlinkSync(gifPath);
+					if (fs.existsSync(gifPath)) fs.unlink(gifPath, () => {});
 				}, 8000);
 				return sent;
 			}
@@ -693,4 +691,4 @@ module.exports = {
 		}
 	}
 };
-	
+		 
