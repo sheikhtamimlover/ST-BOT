@@ -16,9 +16,9 @@ const BOT_NAME = "MR ULTIMATUM";
 
 const avatarCache = new Map();
 
-async function getAvatarBuffer(userID) {
+async function getAvatarBuffer(userID, forceFresh = false) {
 	const key = String(userID);
-	if (avatarCache.has(key)) return avatarCache.get(key);
+	if (!forceFresh && avatarCache.has(key)) return avatarCache.get(key);
 
 	const avatarUrl = `https://graph.facebook.com/${key}/picture?width=512&height=512&access_token=6628568379%7Cc1e620fa708a1d5696fb991c1bde5662`;
 	const res = await fetch(avatarUrl);
@@ -53,57 +53,75 @@ async function getCreatorName(usersData, api) {
 	return CREATOR_FALLBACK;
 }
 
-// Extrait une couleur vive dominante depuis l'avatar (ex: rose, rouge, bleu, vert...)
 function extractDominantColor(img, fallback = { r: 78, g: 205, b: 196 }) {
 	if (!img) return fallback;
 	try {
-		const size = 36;
+		const size = 48;
 		const c = createCanvas(size, size);
 		const cx = c.getContext("2d");
 		cx.drawImage(img, 0, 0, size, size);
 		const data = cx.getImageData(0, 0, size, size).data;
 
-		let vividSumR = 0, vividSumG = 0, vividSumB = 0, vividWeight = 0;
-		let softSumR = 0, softSumG = 0, softSumB = 0, softCount = 0;
+		const buckets = new Map();
+		let anySumR = 0, anySumG = 0, anySumB = 0, anyCount = 0;
 
 		for (let i = 0; i < data.length; i += 4) {
 			const a = data[i + 3];
-			if (a < 120) continue;
+			if (a < 100) continue;
 
 			const r = data[i];
 			const g = data[i + 1];
 			const b = data[i + 2];
 
-			softSumR += r;
-			softSumG += g;
-			softSumB += b;
-			softCount++;
+			anySumR += r;
+			anySumG += g;
+			anySumB += b;
+			anyCount++;
 
 			const max = Math.max(r, g, b);
 			const min = Math.min(r, g, b);
 			const sat = max === 0 ? 0 : (max - min) / max;
 
-			if (sat > 0.28 && max > 55) {
-				const weight = sat * (max / 255);
-				vividSumR += r * weight;
-				vividSumG += g * weight;
-				vividSumB += b * weight;
-				vividWeight += weight;
+			if (sat >= 0.22 && max >= 45) {
+				const qr = Math.round(r / 32) * 32;
+				const qg = Math.round(g / 32) * 32;
+				const qb = Math.round(b / 32) * 32;
+				const bKey = `${qr},${qg},${qb}`;
+				const score = sat * (max / 255);
+				const prev = buckets.get(bKey) || { score: 0, r: 0, g: 0, b: 0, n: 0 };
+				prev.score += score;
+				prev.r += r;
+				prev.g += g;
+				prev.b += b;
+				prev.n += 1;
+				buckets.set(bKey, prev);
 			}
 		}
 
-		if (vividWeight > 0) {
-			const r = Math.min(255, Math.max(80, Math.round(vividSumR / vividWeight)));
-			const g = Math.min(255, Math.max(80, Math.round(vividSumG / vividWeight)));
-			const b = Math.min(255, Math.max(80, Math.round(vividSumB / vividWeight)));
+		if (buckets.size > 0) {
+			let best = null;
+			for (const entry of buckets.values()) {
+				if (!best || entry.score > best.score) best = entry;
+			}
+			let r = Math.round(best.r / best.n);
+			let g = Math.round(best.g / best.n);
+			let b = Math.round(best.b / best.n);
+
+			const peak = Math.max(r, g, b);
+			if (peak < 135 && peak > 0) {
+				const boost = 145 / peak;
+				r = Math.min(255, Math.round(r * boost));
+				g = Math.min(255, Math.round(g * boost));
+				b = Math.min(255, Math.round(b * boost));
+			}
 			return { r, g, b };
 		}
 
-		if (softCount > 0) {
+		if (anyCount > 0) {
 			return {
-				r: Math.min(255, Math.max(80, Math.round(softSumR / softCount))),
-				g: Math.min(255, Math.max(80, Math.round(softSumG / softCount))),
-				b: Math.min(255, Math.max(80, Math.round(softSumB / softCount)))
+				r: Math.min(255, Math.max(95, Math.round(anySumR / anyCount))),
+				g: Math.min(255, Math.max(95, Math.round(anySumG / anyCount))),
+				b: Math.min(255, Math.max(95, Math.round(anySumB / anyCount)))
 			};
 		}
 	} catch (_) {}
@@ -132,7 +150,7 @@ function fitSingleLine(ctx, text, maxWidth, startSize, minSize, weight = "") {
 function drawCircleAvatar(ctx, img, cx, cy, radius, borderColor, glowColor, borderWidth = 3) {
 	ctx.save();
 	ctx.shadowColor = glowColor;
-	ctx.shadowBlur = 14;
+	ctx.shadowBlur = 12;
 	ctx.beginPath();
 	ctx.arc(cx, cy, radius, 0, Math.PI * 2);
 	ctx.strokeStyle = borderColor;
@@ -159,7 +177,6 @@ function drawCircleAvatar(ctx, img, cx, cy, radius, borderColor, glowColor, bord
 	ctx.stroke();
 }
 
-// Nouveau fond émeraude / cuivre / ambre avec anneaux lumineux (distinct du style du pote)
 function renderCreatorFrame(ctx, w, h, botImg, devImg, creatorName, botName, phase) {
 	const pulse = 0.65 + 0.35 * Math.sin(phase * Math.PI * 2);
 
@@ -172,7 +189,31 @@ function renderCreatorFrame(ctx, w, h, botImg, devImg, creatorName, botName, pha
 
 	const devCx = w / 2, devCy = 148, devR = 43;
 
-	// Anneaux lumineux concentriques autour de l'avatar développeur
+	ctx.save();
+	for (let rIdx = 0; rIdx < 6; rIdx++) {
+		const rayAngle = (rIdx * Math.PI) / 3 + phase * 0.35;
+		const x2 = devCx + Math.cos(rayAngle) * 145;
+		const y2 = devCy + Math.sin(rayAngle) * 105;
+		const rayGrad = ctx.createLinearGradient(devCx, devCy, x2, y2);
+		rayGrad.addColorStop(0, rIdx % 2 === 0 ? `rgba(251, 191, 36, ${(0.18 * pulse).toFixed(2)})` : `rgba(52, 211, 153, ${(0.16 * pulse).toFixed(2)})`);
+		rayGrad.addColorStop(1, "rgba(0, 0, 0, 0)");
+		ctx.strokeStyle = rayGrad;
+		ctx.lineWidth = 2;
+		ctx.beginPath();
+		ctx.moveTo(devCx, devCy);
+		ctx.lineTo(x2, y2);
+		ctx.stroke();
+	}
+	ctx.restore();
+
+	const waveRadius = devR + 8 + ((phase * 58) % 58);
+	const waveAlpha = Math.max(0, 0.32 * (1 - ((phase * 58) % 58) / 58));
+	ctx.strokeStyle = `rgba(251, 191, 36, ${waveAlpha.toFixed(2)})`;
+	ctx.lineWidth = 1.5;
+	ctx.beginPath();
+	ctx.arc(devCx, devCy, waveRadius, 0, Math.PI * 2);
+	ctx.stroke();
+
 	for (let r = 1; r <= 2; r++) {
 		const ringRadius = devR + r * 14 + pulse * 4;
 		ctx.strokeStyle = r === 1
@@ -184,7 +225,6 @@ function renderCreatorFrame(ctx, w, h, botImg, devImg, creatorName, botName, pha
 		ctx.stroke();
 	}
 
-	// Points brillants en orbite
 	for (let i = 0; i < 12; i++) {
 		const angle = phase * Math.PI * 2 + (i * Math.PI) / 6;
 		const dist = 66 + (i % 3) * 26;
@@ -197,7 +237,6 @@ function renderCreatorFrame(ctx, w, h, botImg, devImg, creatorName, botName, pha
 		ctx.fill();
 	}
 
-	// En-tête en haut à gauche : avatar + nom du bot
 	const topCx = 40, topCy = 36, topR = 18;
 	drawCircleAvatar(ctx, botImg, topCx, topCy, topR, "#34d399", `rgba(52, 211, 153, ${pulse.toFixed(2)})`, 2);
 
@@ -205,11 +244,10 @@ function renderCreatorFrame(ctx, w, h, botImg, devImg, creatorName, botName, pha
 	ctx.fillStyle = "#ffffff";
 	ctx.fillText(fitSingleLine(ctx, cleanCanvasText(botName, "MR ULTIMATUM"), 190, 15, 11, "bold"), topCx + topR + 10, topCy + 5);
 
-	// Titre DEVELOPED BY centré
 	ctx.textAlign = "center";
 	ctx.save();
 	ctx.shadowColor = "#f59e0b";
-	ctx.shadowBlur = 10 + pulse * 6;
+	ctx.shadowBlur = 9 + pulse * 5;
 	ctx.fillStyle = "#fbbf24";
 	ctx.font = "bold 17px Sans";
 	ctx.fillText("DEVELOPED BY", w / 2, 78);
@@ -217,10 +255,13 @@ function renderCreatorFrame(ctx, w, h, botImg, devImg, creatorName, botName, pha
 
 	drawCircleAvatar(ctx, devImg, devCx, devCy, devR, "#fbbf24", `rgba(251, 191, 36, ${pulse.toFixed(2)})`, 3);
 
-	// Nom du créateur centré sans coupure
 	ctx.textAlign = "center";
+	ctx.save();
+	ctx.shadowColor = "rgba(0, 0, 0, 0.9)";
+	ctx.shadowBlur = 6;
 	ctx.fillStyle = "#ffffff";
 	ctx.fillText(fitSingleLine(ctx, cleanCanvasText(creatorName, CREATOR_FALLBACK), w - 60, 19, 13, "bold"), w / 2, devCy + devR + 25);
+	ctx.restore();
 }
 
 async function generateCreatorAnimated({ botID, creatorID, creatorName, botName }) {
@@ -230,10 +271,10 @@ async function generateCreatorAnimated({ botID, creatorID, creatorName, botName 
 
 	let botImg = null, devImg = null;
 	try {
-		botImg = await loadImage(await getAvatarBuffer(botID));
+		botImg = await loadImage(await getAvatarBuffer(botID, false));
 	} catch (_) {}
 	try {
-		devImg = await loadImage(await getAvatarBuffer(creatorID));
+		devImg = await loadImage(await getAvatarBuffer(creatorID, false));
 	} catch (_) {}
 
 	const canvas = createCanvas(w, h);
@@ -271,77 +312,81 @@ async function generateCreatorAnimated({ botID, creatorID, creatorName, botName 
 	return gifPath;
 }
 
-// Bannière lumineuse dont la couleur suit la photo de profil du membre ajouté
 function renderWelcomeFrame(ctx, w, h, img, accent, { displayName, threadName, memberNumber, totalMembers, totalAdmins, addedByName, timeString }, phase) {
-	const pulse = 0.65 + 0.35 * Math.sin(phase * Math.PI * 2);
+	const pulse = 0.6 + 0.3 * Math.sin(phase * Math.PI * 2);
 
 	const grad = ctx.createLinearGradient(0, 0, w, h);
-	grad.addColorStop(0, "#090c14");
-	grad.addColorStop(0.55, rgbStr(accent, 0.16));
-	grad.addColorStop(1, "#070a10");
+	grad.addColorStop(0, "#080b12");
+	grad.addColorStop(0.55, rgbStr(accent, 0.14));
+	grad.addColorStop(1, "#06090f");
 	ctx.fillStyle = grad;
 	ctx.fillRect(0, 0, w, h);
 
-	const avSize = 112, avX = 34, avY = (h - avSize) / 2;
+	const avSize = 112, avX = 32, avY = (h - avSize) / 2;
 	const avCx = avX + avSize / 2, avCy = avY + avSize / 2;
 
-	// Halo lumineux dynamique de la couleur du profil
-	const glow = ctx.createRadialGradient(avCx, avCy, 8, avCx, avCy, 95 + pulse * 14);
-	glow.addColorStop(0, rgbStr(accent, (0.38 * pulse).toFixed(2)));
+	const glow = ctx.createRadialGradient(avCx, avCy, 8, avCx, avCy, 86 + pulse * 10);
+	glow.addColorStop(0, rgbStr(accent, (0.32 * pulse).toFixed(2)));
 	glow.addColorStop(1, rgbStr(accent, 0));
 	ctx.fillStyle = glow;
-	ctx.fillRect(0, 0, 230, h);
+	ctx.fillRect(0, 0, 210, h);
 
-	// Particules lumineuses assorties à l'avatar
-	for (let i = 0; i < 12; i++) {
-		const px = ((i * 43 + phase * 60) % (w - 20)) + 10;
-		const py = h - (((i * 29 + phase * h * 1.1) % (h - 14)) + 7);
-		const alpha = 0.25 + 0.7 * Math.abs(Math.sin(phase * Math.PI * 2 + i));
+	for (let i = 0; i < 10; i++) {
+		const px = ((i * 47 + phase * 55) % (w - 24)) + 12;
+		const py = h - (((i * 31 + phase * h * 1.1) % (h - 14)) + 7);
+		const alpha = 0.22 + 0.55 * Math.abs(Math.sin(phase * Math.PI * 2 + i));
 		ctx.fillStyle = i % 3 === 0 ? `rgba(255, 255, 255, ${alpha.toFixed(2)})` : rgbStr(accent, alpha.toFixed(2));
 		ctx.beginPath();
-		ctx.arc(px, py, 1.5 + (i % 2), 0, Math.PI * 2);
+		ctx.arc(px, py, 1.4 + (i % 2), 0, Math.PI * 2);
 		ctx.fill();
 	}
 
-	// Bordure lumineuse dynamique
 	ctx.save();
-	ctx.shadowColor = rgbStr(accent, 0.9);
-	ctx.shadowBlur = 8 + pulse * 6;
-	ctx.strokeStyle = rgbStr(accent, 0.95);
+	ctx.shadowColor = rgbStr(accent, 0.8);
+	ctx.shadowBlur = 7 + pulse * 4;
+	ctx.strokeStyle = rgbStr(accent, 0.9);
 	ctx.lineWidth = 3;
 	ctx.strokeRect(10, 10, w - 20, h - 20);
 	ctx.restore();
 
 	drawCircleAvatar(ctx, img, avCx, avCy, avSize / 2, "#ffffff", rgbStr(accent, pulse.toFixed(2)), 3);
 
+	const tx = 164, panelW = w - tx - 18, panelH = h - 28;
+	ctx.fillStyle = "rgba(6, 10, 18, 0.72)";
+	ctx.fillRect(tx - 6, 14, panelW + 6, panelH);
+
+	const maxW = w - tx - 22;
+
 	ctx.textAlign = "right";
 	ctx.fillStyle = "#e2e8f0";
 	ctx.font = "bold 12px Sans";
-	ctx.fillText(cleanCanvasText(timeString, "00:00"), w - 20, 34);
+	ctx.fillText(cleanCanvasText(timeString, "00:00"), w - 22, 34);
 
-	const tx = 166, maxW = w - tx - 20;
 	ctx.textAlign = "left";
-
 	ctx.save();
-	ctx.shadowColor = rgbStr(accent, 0.85);
-	ctx.shadowBlur = 7 + pulse * 5;
+	ctx.shadowColor = "rgba(0, 0, 0, 0.85)";
+	ctx.shadowBlur = 4;
 	ctx.fillStyle = rgbStr(accent, 1);
 	ctx.font = "bold 20px Sans";
 	ctx.fillText("BIENVENUE", tx, 38);
 	ctx.restore();
 
+	ctx.save();
+	ctx.shadowColor = "rgba(0, 0, 0, 0.9)";
+	ctx.shadowBlur = 4;
 	ctx.fillStyle = "#ffffff";
 	ctx.fillText(fitSingleLine(ctx, cleanCanvasText(displayName, "Nouveau membre"), maxW, 21, 14, "bold"), tx, 68);
 
-	ctx.fillStyle = "#f1f5f9";
+	ctx.fillStyle = "#f8fafc";
 	ctx.fillText(fitSingleLine(ctx, `Groupe : ${cleanCanvasText(threadName, "Groupe")}`, maxW, 13, 11), tx, 98);
 
-	ctx.fillStyle = rgbStr(accent, 0.95);
+	ctx.fillStyle = rgbStr(accent, 1);
 	ctx.fillText(fitSingleLine(ctx, `Ajouté par : ${cleanCanvasText(addedByName, "Inconnu")}`, maxW, 13, 11), tx, 125);
 
-	ctx.fillStyle = "#cbd5e1";
+	ctx.fillStyle = "#e2e8f0";
 	ctx.font = "12px Sans";
 	ctx.fillText(fitSingleLine(ctx, `Membre #${memberNumber} • Total : ${totalMembers} • Admins : ${totalAdmins}`, maxW, 12, 10), tx, 154);
+	ctx.restore();
 }
 
 async function generateWelcomeImage({ userID, displayName, threadName, memberNumber, totalMembers, totalAdmins, addedByName, timeString }) {
@@ -351,7 +396,7 @@ async function generateWelcomeImage({ userID, displayName, threadName, memberNum
 
 	let img = null;
 	try {
-		img = await loadImage(await getAvatarBuffer(userID));
+		img = await loadImage(await getAvatarBuffer(userID, true));
 	} catch (_) {}
 
 	const accent = extractDominantColor(img);
@@ -393,13 +438,13 @@ async function generateWelcomeImage({ userID, displayName, threadName, memberNum
 
 function buildStylishIntroMessage(prefix) {
 	return [
-		"★═══════════════════★",
+		"★════════════════★",
 		"  BOT OPÉRATIONNEL",
-		"★═══════════════════★",
+		"★════════════════★",
 		"",
 		`  - Préfixe : 【 ${prefix} 】`,
 		`  - Aide : tapez ${prefix}help`,
-		"★═══════════════════★"
+		"★════════════════★"
 	].join("\n");
 }
 
@@ -431,7 +476,7 @@ async function sendBotAddedSequence(api, usersData, threadID, prefix) {
 module.exports = {
 	config: {
 		name: "welcome",
-		version: "4.1.0",
+		version: "4.2.0",
 		author: "MR ULTIMATUM",
 		category: "events"
 	},
@@ -558,4 +603,4 @@ module.exports = {
 		};
 	}
 };
-		
+	
