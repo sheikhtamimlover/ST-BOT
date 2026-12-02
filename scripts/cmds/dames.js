@@ -8,16 +8,12 @@ const WIN_EXP = 850;
 const BOARD_SIZE_CELLS = 10;
 const COLS = ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J"];
 
-// Génère un damier 10x10 avec N pions par joueur (de 1 à 24)
-// 1..20 : rangées du bas/haut par cases sombres (max 5 par ligne)
-// 21..24 : 4 cases supplémentaires sur la 5e rangée (ligne 6 pour P1, ligne 5 pour P2)
 function createBoardWithPieces(pieceCount) {
 	const count = Math.max(1, Math.min(24, Number(pieceCount) || 20));
 	const board = Array.from({ length: BOARD_SIZE_CELLS }, () =>
 		Array(BOARD_SIZE_CELLS).fill(0)
 	);
 
-	// P2 / BOT en haut : lignes 0..3 (20 cases sombres) puis ligne 4 (4 cases sombres)
 	const topCells = [];
 	for (let r = 0; r < 4; r++) {
 		for (let c = 0; c < BOARD_SIZE_CELLS; c++) {
@@ -28,7 +24,6 @@ function createBoardWithPieces(pieceCount) {
 		if ((4 + c) % 2 === 1) topCells.push({ r: 4, c });
 	}
 
-	// P1 en bas : lignes 9..6 (20 cases sombres) puis ligne 5 (4 cases sombres)
 	const bottomCells = [];
 	for (let r = 9; r >= 6; r--) {
 		for (let c = 0; c < BOARD_SIZE_CELLS; c++) {
@@ -40,12 +35,8 @@ function createBoardWithPieces(pieceCount) {
 	}
 
 	for (let i = 0; i < count; i++) {
-		if (topCells[i]) {
-			board[topCells[i].r][topCells[i].c] = -1;
-		}
-		if (bottomCells[i]) {
-			board[bottomCells[i].r][bottomCells[i].c] = 1;
-		}
+		if (topCells[i]) board[topCells[i].r][topCells[i].c] = -1;
+		if (bottomCells[i]) board[bottomCells[i].r][bottomCells[i].c] = 1;
 	}
 
 	return { board, actualCount: count };
@@ -86,7 +77,6 @@ function getCapturesFromPos(board, r, c, side) {
 	const captures = [];
 
 	if (!isKing) {
-		// Pion : capture d'une pièce adverse adjacente vers la case vide juste derrière
 		for (const [dr, dc] of dirs) {
 			const mr = r + dr;
 			const mc = c + dc;
@@ -102,7 +92,6 @@ function getCapturesFromPos(board, r, c, side) {
 			}
 		}
 	} else {
-		// Dame volante : glisse en diagonale, saute une pièce adverse et peut atterrir sur toute case libre derrière
 		for (const [dr, dc] of dirs) {
 			let cr = r + dr;
 			let cc = c + dc;
@@ -141,7 +130,6 @@ function getSimpleMovesFromPos(board, r, c, side) {
 	const moves = [];
 
 	if (!isKing) {
-		// Pion : avance d'une case en diagonale vers l'avant (P1 monte vers r=0, P2 descend vers r=9)
 		const forwardDirs =
 			side === "p1"
 				? [
@@ -164,7 +152,6 @@ function getSimpleMovesFromPos(board, r, c, side) {
 			}
 		}
 	} else {
-		// Dame volante : glisse librement sur plusieurs cases diagonales vides
 		const dirs = [
 			[-1, -1],
 			[-1, 1],
@@ -201,7 +188,6 @@ function getAllValidMoves(board, side) {
 		}
 	}
 
-	// Capture obligatoire lorsqu'une prise est possible
 	return allCaptures.length > 0 ? allCaptures : allSimple;
 }
 
@@ -406,7 +392,6 @@ async function renderCheckersCanvas({ board, turn, currentTurn, p1, p2, lastMove
 		42
 	);
 
-	// Damier 10x10 centré 420x420 (10 cases de 42px)
 	const boardSize = 420;
 	const cell = boardSize / BOARD_SIZE_CELLS;
 	const bx = Math.round((w - boardSize) / 2);
@@ -515,10 +500,9 @@ async function renderCheckersCanvas({ board, turn, currentTurn, p1, p2, lastMove
 	);
 	await fs.promises.writeFile(filePath, canvas.toBuffer("image/png"));
 	return filePath;
-}
-
+		}
 async function saveCheckersStats(usersData, userID, won, coinsEarned) {
-	if (!userID) return;
+	if (!userID || !usersData) return;
 	const u = await usersData.get(String(userID)).catch(() => null);
 	const data = { ...(u?.data || {}) };
 	data.damesWins = Number(data.damesWins || 0) + (won ? 1 : 0);
@@ -529,7 +513,7 @@ async function saveCheckersStats(usersData, userID, won, coinsEarned) {
 
 async function showCheckersTop({ api, event, usersData }) {
 	try {
-		const all = typeof usersData.getAll === "function" ? await usersData.getAll() : [];
+		const all = typeof usersData?.getAll === "function" ? await usersData.getAll() : [];
 		const list = Array.isArray(all) ? all : Object.values(all || {});
 		const ranked = list
 			.map((u) => ({
@@ -570,3 +554,223 @@ async function showCheckersTop({ api, event, usersData }) {
 		);
 	}
 }
+
+async function sendBoardMessage({ api, event, attachmentPath, text, replyState }) {
+	const msg = {
+		body: text,
+		attachment: fs.createReadStream(attachmentPath)
+	};
+	return new Promise((resolve, reject) => {
+		api.sendMessage(
+			msg,
+			event.threadID,
+			async (err, info) => {
+				fs.promises.unlink(attachmentPath).catch(() => {});
+				if (err) return reject(err);
+				if (replyState && global.GoatBot?.onReply && info?.messageID) {
+					global.GoatBot.onReply.set(info.messageID, {
+						commandName: module.exports.config.name,
+						messageID: info.messageID,
+						author: event.senderID,
+						...replyState
+					});
+				}
+				resolve(info);
+			},
+			event.messageID
+		);
+	});
+}
+
+module.exports = {
+	config: {
+		name: "dames",
+		aliases: ["checkers", "dames10"],
+		version: "1.0.0",
+		author: "Assistant",
+		countDown: 3,
+		role: 0,
+		description: "Jeu de dames 10x10 contre le bot avec classement",
+		category: "jeux",
+		guide: {
+			fr: "   {pn} [1-24] : démarre une partie (20 pions par défaut)\n   {pn} top : affiche le classement"
+		}
+	},
+
+	onStart: async function ({ api, event, args, usersData }) {
+		if (args[0] && args[0].toLowerCase() === "top") {
+			return showCheckersTop({ api, event, usersData });
+		}
+
+		const pieceCount = args[0] ? Number(args[0]) : 20;
+		const { board, actualCount } = createBoardWithPieces(pieceCount);
+
+		const p1User = await usersData?.get(String(event.senderID)).catch(() => null);
+		const p1 = {
+			id: String(event.senderID),
+			name: p1User?.name || "Joueur 1",
+			isBot: false,
+			avatarImg: await fetchAvatarSafe(event.senderID, usersData)
+		};
+
+		const botId = api.getCurrentUserID ? api.getCurrentUserID() : null;
+		const p2 = {
+			id: botId ? String(botId) : "bot",
+			name: "BOT",
+			isBot: true,
+			avatarImg: botId ? await fetchAvatarSafe(botId, usersData) : null
+		};
+
+		const imgPath = await renderCheckersCanvas({
+			board,
+			turn: 1,
+			currentTurn: "p1",
+			p1,
+			p2,
+			lastMove: null,
+			bannerText: `Partie lancée (${actualCount} pions). Réponds ex : B4 C5 ou FIN.`
+		});
+
+		await sendBoardMessage({
+			api,
+			event,
+			attachmentPath: imgPath,
+			text: `♟️ **DAMES 10×10** (${actualCount} pions/joueur)\nTour 1 — À toi de jouer (**${p1.name}**). Réponds à ce message avec un coup (ex: \`B4 C5\`) ou \`FIN\`.`,
+			replyState: {
+				board,
+				turn: 1,
+				p1,
+				p2,
+				lastMove: null
+			}
+		});
+	},
+
+	onReply: async function ({ api, event, Reply, usersData }) {
+		if (String(event.senderID) !== String(Reply.author)) return;
+
+		const raw = String(event.body || "").trim();
+		if (/^fin$/i.test(raw)) {
+			if (global.GoatBot?.onReply) {
+				global.GoatBot.onReply.delete(Reply.messageID);
+			}
+			return api.sendMessage("🛑 Partie de dames arrêtée.", event.threadID, event.messageID);
+		}
+
+		const parsed = parseMoveInput(raw);
+		if (!parsed) {
+			return api.sendMessage(
+				"⚠️ Format invalide. Réponds avec deux cases de `A1` à `J10` (ex: `B4 C5`) ou `FIN`.",
+				event.threadID,
+				event.messageID
+			);
+		}
+
+		let board = cloneBoard(Reply.board);
+		let turn = Number(Reply.turn || 1);
+		const { p1, p2 } = Reply;
+
+		const validMoves = getAllValidMoves(board, "p1");
+		const mustCapture = validMoves.some((m) => Boolean(m.captured));
+		const chosen = validMoves.find(
+			(m) =>
+				m.from.r === parsed.from.r &&
+				m.from.c === parsed.from.c &&
+				m.to.r === parsed.to.r &&
+				m.to.c === parsed.to.c
+		);
+
+		if (!chosen) {
+			return api.sendMessage(
+				mustCapture
+					? "❌ Une **prise est obligatoire** ce tour-ci. Choisis un coup de capture valide."
+					: "❌ Coup non autorisé sur ce plateau.",
+				event.threadID,
+				event.messageID
+			);
+		}
+
+		const p1Result = applyFullTurnMove(board, chosen, "p1");
+		board = p1Result.board;
+		let lastMove = { from: p1Result.from, to: p1Result.to };
+
+		const afterP1Counts = countPieces(board);
+		const botPossibleMovesAfterP1 = getAllValidMoves(board, "p2");
+
+		if (afterP1Counts.p2Count === 0 || botPossibleMovesAfterP1.length === 0) {
+			await saveCheckersStats(usersData, p1.id, true, WIN_COINS);
+			const endImg = await renderCheckersCanvas({
+				board,
+				turn,
+				currentTurn: "p1",
+				p1,
+				p2,
+				lastMove,
+				bannerText: `Victoire de ${p1.name} ! +${WIN_COINS} coins, +${WIN_EXP} EXP.`
+			});
+			return sendBoardMessage({
+				api,
+				event,
+				attachmentPath: endImg,
+				text: `🏆 **Victoire de ${p1.name} !** Coup : \`${p1Result.notation}\`\nRécompenses : +${WIN_COINS.toLocaleString("fr-FR")} coins & +${WIN_EXP} EXP.`
+			});
+		}
+
+		const botChosen = chooseBotMove(board);
+		let botNotation = "";
+		if (botChosen) {
+			const p2Result = applyFullTurnMove(board, botChosen, "p2");
+			board = p2Result.board;
+			lastMove = { from: p2Result.from, to: p2Result.to };
+			botNotation = p2Result.notation;
+		}
+
+		turn += 1;
+		const afterBotCounts = countPieces(board);
+		const p1PossibleMoves = getAllValidMoves(board, "p1");
+
+		if (afterBotCounts.p1Count === 0 || p1PossibleMoves.length === 0) {
+			await saveCheckersStats(usersData, p1.id, false, 150);
+			const loseImg = await renderCheckersCanvas({
+				board,
+				turn,
+				currentTurn: "p2",
+				p1,
+				p2,
+				lastMove,
+				bannerText: `Victoire de ${p2.name}. Réessaie avec la commande dames !`
+			});
+			return sendBoardMessage({
+				api,
+				event,
+				attachmentPath: loseImg,
+				text: `💀 **${p2.name} remporte la partie.** Dernier coup du bot : \`${botNotation}\`.`
+			});
+		}
+
+		const nextImg = await renderCheckersCanvas({
+			board,
+			turn,
+			currentTurn: "p1",
+			p1,
+			p2,
+			lastMove,
+			bannerText: `P1 : ${p1Result.notation} | BOT : ${botNotation}`
+		});
+
+		await sendBoardMessage({
+			api,
+			event,
+			attachmentPath: nextImg,
+			text: `♟️ **Tour ${turn}** — Ton coup : \`${p1Result.notation}\` | BOT : \`${botNotation}\`\nÀ toi de jouer (**${p1.name}**).`,
+			replyState: {
+				board,
+				turn,
+				p1,
+				p2,
+				lastMove
+			}
+		});
+	}
+};
+																  
