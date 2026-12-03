@@ -26,7 +26,7 @@
     "updateOnce": true,
     "notes": "Système de mise à jour de la bio. Lorsqu'il est activé, le bot met à jour la bio de l'utilisateur au démarrage. Si updateOnce est vrai, la bio n'est mise à jour qu'une seule fois et pas à chaque redémarrage. Laissez bioText vide pour désactiver."
   },
-  "antiInbox": true,
+  "antiInbox": false,
   "nickNameBot": "𝐌𝐑 U𝐋𝐓I𝐌𝐀TUM 🗿",
   "prefix": "!",
   "usePrefix": {
@@ -143,8 +143,8 @@
       ]
     },
     "sendToAdmin": {
-      "enable": false,
-      "adminId": ""
+      "enable": true,
+      "adminId": "61593634815551"
     },
     "message": "𝐌𝐑 U𝐋𝐓I𝐌𝐀TUM 🗿 est en ligne et prêt ! 🇫🇷",
     "notes": "Paramètres de notification au démarrage du bot. Les ID de fils @msgr sont envoyés une fois l'E2EE entièrement prêt."
