@@ -32,7 +32,7 @@
   "usePrefix": {
     "enable": true,
     "adminUsePrefix": {
-      "enable": true,
+      "enable": false,
       "specificUids": []
     }
   },
