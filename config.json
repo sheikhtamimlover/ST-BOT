@@ -143,8 +143,8 @@
       ]
     },
     "sendToAdmin": {
-      "enable": true,
-      "adminId": "61593634815551"
+      "enable": false,
+      "adminId": ""
     },
     "message": "𝐌𝐑 U𝐋𝐓I𝐌𝐀TUM 🗿 est en ligne et prêt ! 🇫🇷",
     "notes": "Paramètres de notification au démarrage du bot. Les ID de fils @msgr sont envoyés une fois l'E2EE entièrement prêt."
