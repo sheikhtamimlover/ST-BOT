@@ -128,20 +128,13 @@ module.exports = (api, threadModel, userModel, dashBoardModel, globalModel, user
     // Only call onAnyEvent if it exists and is a function
     if (typeof onAnyEvent === 'function')
       onAnyEvent();
-
-    const currentPrefix = global.utils.getPrefix
-      ? global.utils.getPrefix(event.threadID)
-      : global.GoatBot.config.prefix;
-    const isOnlyPrefix = typeof event.body === "string" && event.body.trim() === currentPrefix;
-
     switch (event.type) {
       case "message":
       case "message_reply":
       case "message_unsend":
         onFirstChat();
         onChat();
-        if (!isOnlyPrefix)
-          onStart();
+        onStart();
         onReply();
         break;
       // ── E2EE message types ────────────────────────────────────────────────
@@ -150,8 +143,7 @@ module.exports = (api, threadModel, userModel, dashBoardModel, globalModel, user
         // onFirstChat/onChat are skipped for E2EE: those hooks run DB queries
         // expecting numeric threadIDs; E2EE JIDs (e.g. "123@msgr") would cause
         // INVALID_THREAD_ID errors in commands like count/rankup/shortcut/etc.
-        if (!isOnlyPrefix)
-          onStart();
+        onStart();
         onReply();
         break;
       case "e2ee_message_reaction":
