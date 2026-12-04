@@ -3,9 +3,9 @@
 module.exports = {
   config: {
     name: "stai",
-    aliases: ["tamimai", "aiagent", "stagent"],
+    aliases: ["tamimai", "codex", "stagent"],
     version: "2.1.0",
-    author: "STAI | Sheikh Tamim",
+    author: "国︱PEDRI ぐ條",
     countDown: 3,
     role: 2,
     description: {
@@ -23,7 +23,7 @@ module.exports = {
         + "{pn} -fe file.js <fix event>\n"
         + "{pn} -sh <shell command>\n"
         + "{pn} -read path/to/file\n"
-        + "{pn} -provider openrouter|groq|stfree\n"
+        + "{pn} -provider gemini|openrouter|groq|stfree\n"
         + "{pn} -clear\n"
         + "Reply to any STAI message to continue same chat."
     }
@@ -40,3 +40,4 @@ module.exports = {
     return global.GoatBot.stagent.handleReply(params);
   }
 };
+        

@@ -15,7 +15,7 @@ const DEFAULT_CONFIG = {
   provider: "openrouter",
   openrouter: {
     apiKey: "",
-    model: "google/gemini-2.5-flash",
+    model: "google/gemini-3.8-flash",
     siteUrl: "https://github.com/sheikhtamimlover/ST-BOT",
     title: "STAI",
     temperature: 0.45,
@@ -30,6 +30,12 @@ const DEFAULT_CONFIG = {
     topP: 0.95,
     maxProjectContextChars: 2000,
     maxMemoryMessages: 3
+  },
+  gemini: {
+    apiKey: "",
+    model: "gemini-3.8-flash",
+    temperature: 0.45,
+    maxTokens: 4000
   },
   stfree: {
     model: "@cf/openai/gpt-oss-120b",
@@ -58,10 +64,61 @@ const DEFAULT_CONFIG = {
 function getAgentConfig() {
   const cfg = global.GoatBot?.config?.stai || {};
   const merged = { ...DEFAULT_CONFIG, ...cfg };
-  for (const provider of ["openrouter", "groq", "stfree"]) {
+  for (const provider of ["gemini", "openrouter", "groq", "stfree"]) {
     merged[provider] = { ...(DEFAULT_CONFIG[provider] || {}), ...(cfg[provider] || {}) };
   }
   return merged;
+}
+async function callGeminiProvider(geminiCfg, messages, systemPrompt = "") {
+  const apiKey = (geminiCfg?.apiKey || process.env.GEMINI_API_KEY || "").trim();
+  if (!apiKey) {
+    throw new Error("Missing Gemini API key in config.stai.gemini.apiKey");
+  }
+
+  const model = (geminiCfg?.model || "gemini-2.5-flash").trim();
+  const temperature = typeof geminiCfg?.temperature === "number" ? geminiCfg.temperature : 0.45;
+  const maxOutputTokens = typeof geminiCfg?.maxTokens === "number" ? geminiCfg.maxTokens : 4000;
+
+  let sysText = String(systemPrompt || "").trim();
+  const contents = [];
+
+  for (const msg of (messages || [])) {
+    if (!msg || !msg.content) continue;
+    if (msg.role === "system") {
+      sysText = sysText ? `${sysText}\n${msg.content}` : String(msg.content);
+      continue;
+    }
+    const role = (msg.role === "assistant" || msg.role === "model") ? "model" : "user";
+    contents.push({
+      role,
+      parts: [{ text: String(msg.content) }]
+    });
+  }
+
+  const payload = {
+    contents,
+    generationConfig: {
+      temperature,
+      maxOutputTokens
+    }
+  };
+
+  if (sysText) {
+    payload.systemInstruction = { parts: [{ text: sysText }] };
+  }
+
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+  const { data } = await axios.post(url, payload, {
+    headers: { "Content-Type": "application/json" },
+    timeout: 60000
+  });
+
+  const parts = data?.candidates?.[0]?.content?.parts || [];
+  const text = parts.map(p => p?.text || "").join("").trim();
+  if (!text) {
+    throw new Error("Gemini returned an empty response");
+  }
+  return text;
 }
 
 function truncate(text, max) {
@@ -337,12 +394,19 @@ class STAgent {
     const _provider = this.config.provider || "openrouter";
     const _pc = this.getProviderConfig();
     const _hasKey = (
+      (_provider === "gemini" && (_pc.apiKey || process.env.GEMINI_API_KEY)) ||
       (_provider === "openrouter" && (_pc.apiKey || this.config.apiKey || process.env.OPENROUTER_API_KEY)) ||
       (_provider === "groq" && (_pc.apiKey || process.env.GROQ_API_KEY)) ||
       (_provider === "stfree" && _pc.accountId && _pc.apiToken)
     );
     if (!_hasKey) {
-      const hints = { openrouter: "config.stai.openrouter.apiKey", groq: "config.stai.groq.apiKey", stfree: "config.stai.stfree.accountId + apiToken" };
+      const hints = {
+        gemini: "config.stai.gemini.apiKey",
+        openrouter: "config.stai.openrouter.apiKey",
+        groq: "config.stai.groq.apiKey",
+        stfree: "config.stai.stfree.accountId + apiToken"
+      };
+      
       return params.message.reply(`STAI ${_provider} credentials missing. Set ${hints[_provider] || "provider config"} then restart bot.`);
     }
 
@@ -416,10 +480,21 @@ class STAgent {
     this.memoryStore().set(this.sessionKey(), trimmed);
     return trimmed;
   }
-
-  async switchProvider(provider) {
-    const valid = ["openrouter", "groq", "stfree"];
-    const labels = { openrouter: "OpenRouter (openrouter.ai)", groq: "Groq (console.groq.com)", stfree: "StFree (Cloudflare AI)" };
+  
+   getProviderConfig() {
+    const provider = this.config.provider || "openrouter";
+    return this.config[provider] || {};
+    }
+  
+    async switchProvider(provider) {
+    const valid = ["gemini", "openrouter", "groq", "stfree"];
+    const labels = {
+      gemini: "Google Gemini (aistudio.google.com)",
+      openrouter: "OpenRouter (openrouter.ai)",
+      groq: "Groq (console.groq.com)",
+      stfree: "StFree (Cloudflare AI)"
+    };
+      
     if (!provider || !valid.includes(provider)) {
       const current = this.config.provider || "openrouter";
       const pc = this.getProviderConfig();
@@ -630,11 +705,14 @@ class STAgent {
 
   async callProvider(messages, options = {}) {
     const provider = this.config.provider || "openrouter";
+    if (provider === "gemini") {
+      return callGeminiProvider(this.config.gemini, messages, options.systemPrompt || "");
+    }
     if (provider === "groq") return this.callGroq(messages, options);
     if (provider === "stfree") return this.callStFree(messages, options);
     return this.callOpenRouter(messages, options);
-  }
-
+    }
+  
   async callOpenRouter(messages, options = {}) {
     const pc = this.getProviderConfig();
     const apiKey = pc.apiKey || this.config.apiKey || process.env.OPENROUTER_API_KEY;
@@ -1114,7 +1192,7 @@ class STAgent {
     return images;
   }
 
-  async chat(prompt, priorHistory = []) {
+    async chat(prompt, priorHistory = []) {
     const referencedFiles = await this.resolveRefsFromPrompt(prompt);
     const pc = this.getProviderConfig();
     const effectiveContextChars = pc.maxProjectContextChars || this.config.maxProjectContextChars;
@@ -1170,7 +1248,7 @@ class STAgent {
 
     let finalText = null;
     for (let round = 0; round < this.config.maxToolRounds; round++) {
-      const content = await this.callProvider(messages);
+      const content = await this.callProvider(messages, { systemPrompt: system });
       const action = parseJsonObject(content);
 
       if (!action || !action.tool) {
@@ -1195,7 +1273,7 @@ class STAgent {
 
     if (!finalText) {
       messages.push({ role: "user", content: "Ekhon final answer dao plain text-e." });
-      finalText = stripThinkBlocks(await this.callProvider(messages));
+      finalText = stripThinkBlocks(await this.callProvider(messages, { systemPrompt: system }));
     }
 
     await this.saveHistory("chat", "conversation", "chat", prompt, true);
@@ -1206,7 +1284,7 @@ class STAgent {
       text: finalText,
       history
     };
-  }
+        }
 
   normalizeHistory(history) {
     if (!Array.isArray(history)) return [];
@@ -1891,7 +1969,7 @@ class STAgent {
       }
     } catch (_) {}
   }
-
+  
   async historyMeta() {
     const event = this.params.event || {};
     const userID = String(event.senderID || event.userID || "");

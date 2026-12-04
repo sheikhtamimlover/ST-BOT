@@ -1,354 +1,272 @@
+const { getPrefix } = global.utils;
+const { commands, aliases } = global.GoatBot;
 
-const fs = require('fs');
-const path = require('path');
+let fonts;
+try {
+  fonts = require('../../func/font.js');
+} catch (error) {
+  fonts = {
+    bold: function (t) { return t; },
+    sansSerif: function (t) { return t; },
+    monospace: function (t) { return t; },
+    fancy: function (t) { return t; }
+  };
+}
+
+function toTitleCase(str) {
+  if (!str) return '';
+  return str.replace(/\w\S*/g, function (txt) {
+    return txt.charAt(0).toUpperCase() + txt.substr(1).toLowerCase();
+  });
+}
+
+const AUTHOR_NAME = "\u56FD\uFE31PEDRI \u3050\u689D";
+
+const categoryIcons = {
+  ai: "\uD83E\uDD16",
+  admin: "\uD83D\uDEE1\uFE0F",
+  "box chat": "\uD83D\uDCAC",
+  config: "\u2699\uFE0F",
+  "contacts admin": "\uD83D\uDCDE",
+  custom: "\uD83C\uDFA8",
+  downloader: "\uD83D\uDCE5",
+  economy: "\uD83D\uDCB0",
+  "events configure": "\uD83C\uDF89",
+  fun: "\uD83C\uDFAD",
+  funny: "\uD83D\uDE02",
+  game: "\uD83C\uDFAE",
+  games: "\uD83C\uDFB2",
+  group: "\uD83D\uDC65",
+  image: "\uD83D\uDDBC\uFE0F",
+  "image generator": "\u2728",
+  "image url": "\uD83D\uDD17",
+  info: "\u2139\uFE0F",
+  islam: "\uD83D\uDD4C",
+  love: "\u2764\uFE0F",
+  media: "\uD83C\uDFAC",
+  music: "\uD83C\uDFB5",
+  noprefix: "\u26A1",
+  other: "\uD83D\uDCE6",
+  owner: "\uD83D\uDC51",
+  profile: "\uD83D\uDC64",
+  rank: "\uD83C\uDFC6",
+  software: "\uD83D\uDCBB",
+  system: "\uD83D\uDDA5\uFE0F",
+  "syst\u00E8me": "\uD83D\uDDA5\uFE0F",
+  tools: "\uD83D\uDEE0\uFE0F",
+  utility: "\uD83E\uDDF0",
+  "voice generator": "\uD83C\uDF99\uFE0F",
+  wiki: "\uD83D\uDCDA"
+};
 
 module.exports = {
-	config: {
-		name: "help",
-		version: "2.4.74",
-		role: 0,
-		countDown: 0,
-		author: "ST | Sheikh Tamim",
-		description: "Displays all available commands and their categories.",
-		category: "help"
-	},
+  config: {
+    name: "help",
+    aliases: ["menu", "aide"],
+    version: "4.0.5",
+    author: AUTHOR_NAME,
+    countDown: 5,
+    role: 0,
+    description: {
+      fr: "Affiche le menu interactif des commandes et leurs details"
+    },
+    category: "info",
+    guide: {
+      fr: "{pn} : afficher le menu principal\n{pn} <commande> : details d'une commande\n{pn} basics : commandes essentielles\n{pn} search <mot> : rechercher une commande"
+    }
+  },
 
-	ST: async ({ api, event, args }) => {
-		const cmdsFolderPath = path.join(__dirname, '.');
-		const files = fs.readdirSync(cmdsFolderPath).filter(file => file.endsWith('.js'));
+  onStart: async function ({ message, args, event, role }) {
+    const prefix = getPrefix(event.threadID);
+    const arg = args[0] ? args[0].toLowerCase() : null;
 
-		const sendMessage = async (message, threadID, messageID = null) => {
-			try {
-				return await api.sendMessage(message, threadID, messageID);
-			} catch (error) {
-				console.error('Error sending message:', error);
-			}
-		};
+    const allCommands = [];
+    const seen = new Set();
 
-		const getCategories = () => {
-			const categories = {};
-			for (const file of files) {
-				try {
-					const command = require(path.join(cmdsFolderPath, file));
-					const { category } = command.config;
-					const categoryName = category || 'uncategorized';
-					if (!categories[categoryName]) categories[categoryName] = [];
-					categories[categoryName].push(command.config);
-				} catch (error) {
-					// Skip invalid command files
-				}
-			}
-			return categories;
-		};
+    for (const [name, cmd] of commands) {
+      if (!cmd || !cmd.config) continue;
+      if (cmd.config.role > role) continue;
+      if (!seen.has(name)) {
+        seen.add(name);
+        allCommands.push(cmd);
+      }
+    }
 
-		try {
-			// If specific command requested directly
-			if (args[0] && !args[0].match(/^\d+$/)) {
-				const commandName = args[0].toLowerCase();
-				const command = files.map(file => {
-					try {
-						return require(path.join(cmdsFolderPath, file));
-					} catch {
-						return null;
-					}
-				}).filter(cmd => cmd !== null)
-				.find(cmd => cmd.config.name.toLowerCase() === commandName || (cmd.config.aliases && cmd.config.aliases.includes(commandName)));
+    allCommands.sort(function (a, b) {
+      return a.config.name.localeCompare(b.config.name);
+    });
 
-				if (command) {
-					// Display command details
-					let commandDetails = `╭─────────────────────◊\n`;
-					commandDetails += `│  🔹 COMMAND DETAILS\n`;
-					commandDetails += `├─────────────────────◊\n`;
-					commandDetails += `│ ⚡ Name: ${command.config.name}\n`;
-					commandDetails += `│ 📝 Version: ${command.config.version || 'N/A'}\n`;
-					commandDetails += `│ 👤 Author: ${command.config.author || 'Unknown'}\n`;
-					commandDetails += `│ 🔐 Role: ${command.config.role !== undefined ? command.config.role : 'N/A'}\n`;
-					commandDetails += `│ 📂 Category: ${command.config.category || 'uncategorized'}\n`;
-					commandDetails += `│ 💎 Premium: ${command.config.premium == true ? '✅ Required' : '❌ Not Required'}\n`;
-					commandDetails += `│ 🔧 Use Prefix: ${command.config.usePrefix !== undefined ? (command.config.usePrefix ? '✅ Required' : '❌ Not Required') : '⚙️ Global Setting'}\n`;
+    // 1. MENU PRINCIPAL
+    if (!arg || arg === "all") {
+      const categorized = {};
 
-					if (command.config.aliases && command.config.aliases.length > 0) {
-						commandDetails += `│ 🔄 Aliases: ${command.config.aliases.join(', ')}\n`;
-					}
+      for (const cmd of allCommands) {
+        const rawCat = (cmd.config.category || "other").toLowerCase().trim();
+        if (!categorized[rawCat]) categorized[rawCat] = [];
+        categorized[rawCat].push(cmd.config.name);
+      }
 
-					if (command.config.countDown !== undefined) {
-						commandDetails += `│ ⏱️ Cooldown: ${command.config.countDown}s\n`;
-					}
+      const sortedCats = Object.keys(categorized).sort();
 
-					// Display unsend configuration if present
-					if (command.config.unsend !== undefined && command.config.unsend !== null) {
-						let unsendDisplay;
-						if (typeof command.config.unsend === 'number') {
-							unsendDisplay = `${command.config.unsend}s`;
-						} else if (typeof command.config.unsend === 'string') {
-							unsendDisplay = command.config.unsend;
-						}
-						commandDetails += `│ 🗑️ Auto-unsend: ${unsendDisplay}\n`;
-					}
+      let msg = "\u250F\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2513\n";
+      msg += "\u2503   \uD83D\uDCBB " + fonts.bold("MENU DU BOT") + " \uD83D\uDCBB   \u2503\n";
+      msg += "\u2523\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u252B\n";
+      msg += "\u2503 \u26A1 " + fonts.bold("Statut") + " : En ligne\n";
+      msg += "\u2503 \uD83D\uDD11 " + fonts.bold("Pr\u00E9fixe") + " : " + fonts.monospace(prefix) + "\n";
+      msg += "\u2503 \uD83D\uDCCA " + fonts.bold("Total") + " : " + fonts.bold(String(allCommands.length)) + " commandes\n";
+      msg += "\u2517\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u251B\n\n";
 
-					commandDetails += `├─────────────────────◊\n`;
+      for (const cat of sortedCats) {
+        const icon = categoryIcons[cat] || "\uD83D\uDCA0";
+        const catTitle = toTitleCase(cat);
+        const cmds = categorized[cat].sort();
 
-					// Description
-					if (command.config.description) {
-						const desc = typeof command.config.description === 'string' ? command.config.description : command.config.description.en || 'No description available';
-						commandDetails += `│ 📋 Description:\n│ ${desc}\n├─────────────────────◊\n`;
-					}
+        msg += "\u256D\u2500 " + icon + " " + fonts.bold(catTitle) + " (" + cmds.length + ")\n";
 
-					// Guide/Usage
-					const guideText = command.config.guide ? (typeof command.config.guide === 'string' ? command.config.guide : command.config.guide.en || 'No guide available') : 'No guide available';
-					commandDetails += `│ 📚 Usage Guide:\n│ ${guideText.replace(/{pn}/g, `!${command.config.name}`)}\n`;
+        for (let i = 0; i < cmds.length; i += 3) {
+          const line = cmds
+            .slice(i, i + 3)
+            .map(function (c) { return fonts.sansSerif(c); })
+            .join(" \u2022 ");
+          msg += "\u2502 \u25B8 " + line + "\n";
+        }
+        msg += "\u2570\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\n\n";
+      }
 
-					commandDetails += `╰─────────────────────◊\n`;
-					commandDetails += `     💫 ST_BOT Command Info`;
+      msg += "\uD83D\uDCA1 " + fonts.bold("NAVIGATION RAPIDE") + "\n";
+      msg += "\u2523 \uD83D\uDD0D D\u00E9tails : " + fonts.monospace(prefix + "help <commande>") + "\n";
+      msg += "\u2523 \u2B50 Essentiels : " + fonts.monospace(prefix + "help basics") + "\n";
+      msg += "\u2517 \uD83D\uDD0E Recherche : " + fonts.monospace(prefix + "help search <mot>") + "\n\n";
+      msg += "\uD83D\uDC51 " + fonts.bold("Cr\u00E9\u00E9 par @" + AUTHOR_NAME);
 
-					await sendMessage(commandDetails, event.threadID);
-				} else {
-					await sendMessage(`❌ Command not found: ${commandName}`, event.threadID);
-				}
-			} else {
-				// Stage 1: Show categories with serial numbers
-				const categories = getCategories();
-				const categoryNames = Object.keys(categories).sort();
-				
-				let helpMessage = '╭─────────────────────◊\n';
-				helpMessage += '│     📋 COMMAND CATEGORIES\n';
-				helpMessage += '├─────────────────────◊\n';
-				
-				categoryNames.forEach((category, index) => {
-					const commandCount = categories[category].length;
-					helpMessage += `│ ${index + 1}. ${category.charAt(0).toUpperCase() + category.slice(1)}\n`;
-					helpMessage += `│    └─ ${commandCount} commands\n`;
-				});
-				
-				helpMessage += '├─────────────────────◊\n';
-				helpMessage += '│ 💡 Reply with category number\n';
-				helpMessage += '│    to see commands\n';
-				helpMessage += '│ 💡 Type !help <cmdname>\n';
-				helpMessage += '│    for direct command info\n';
-				helpMessage += '╰─────────────────────◊\n';
-				helpMessage += '        💫 ST_BOT Help Menu';
+      return message.reply(msg);
+    }
 
-				const sentMessage = await sendMessage(helpMessage, event.threadID);
-				
-				// Set up onReply for category selection (Stage 1)
-				if (sentMessage) {
-					global.GoatBot.onReply.set(sentMessage.messageID, {
-						commandName: "help",
-						messageID: sentMessage.messageID,
-						author: event.senderID,
-						stage: 1,
-						categories: categoryNames,
-						categoriesData: categories
-					});
-				}
-			}
-		} catch (error) {
-			console.error('Error generating help message:', error);
-			await sendMessage('An error occurred while generating the help message.', event.threadID);
-		}
-	},
+    // 2. COMMANDES DE BASE
+    if (arg === "basics") {
+      const basicCmdList = [
+        "register", "items", "gift", "bal", "bank", "active", "streak",
+        "vault", "bag", "rank", "ratings", "report", "trade", "uid",
+        "pet", "rosashop", "garden", "arena", "mtls", "daily", "balance", "profile"
+      ];
 
-	onReply: async ({ api, event, Reply }) => {
-		if (Reply.author != event.senderID) {
-			return api.sendMessage("❌ This is not for you!", event.threadID, event.messageID);
-		}
+      const validCommands = [];
 
-		const choice = parseInt(event.body.trim());
+      for (const cmdName of basicCmdList) {
+        const cmd = commands.get(cmdName);
+        if (cmd && cmd.config.role <= role) {
+          validCommands.push(cmd);
+        }
+      }
 
-		try {
-			if (Reply.stage === 1) {
-				// Stage 2: User selected a category - show commands with serial numbers
-				if (isNaN(choice) || choice < 1 || choice > Reply.categories.length) {
-					return api.sendMessage(`❌ Invalid choice. Please reply with a number between 1 and ${Reply.categories.length}.`, event.threadID, event.messageID);
-				}
+      if (validCommands.length === 0) {
+        return message.reply(fonts.bold("\u274C Aucune commande de base disponible pour ton r\u00F4le."));
+      }
 
-				const selectedCategory = Reply.categories[choice - 1];
-				const commands = Reply.categoriesData[selectedCategory].sort((a, b) => a.name.localeCompare(b.name));
+      let msg = "\u250F\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2513\n";
+      msg += "\u2503 \u2B50 " + fonts.bold("COMMANDES ESSENTIELLES") + " \u2503\n";
+      msg += "\u2517\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u251B\n\n";
 
-				let categoryMessage = `╭─────────────────────◊\n`;
-				categoryMessage += `│  📂 ${selectedCategory.toUpperCase()} COMMANDS\n`;
-				categoryMessage += `├─────────────────────◊\n`;
+      for (const cmd of validCommands) {
+        const cfg = cmd.config;
+        const desc = (cfg.description && (cfg.description.fr || cfg.description.en)) || "Aucune description";
+        msg += "\uD83D\uDD39 " + fonts.bold(prefix + cfg.name) + "\n   \u2514 " + desc + "\n\n";
+      }
 
-				commands.forEach((cmd, index) => {
-					categoryMessage += `│ ${index + 1}. ${cmd.name}\n`;
-				});
+      msg += "\uD83D\uDCCC Tape " + fonts.monospace(prefix + "help") + " pour voir toutes les commandes.\n";
+      msg += "\uD83D\uDC51 " + fonts.bold("Cr\u00E9\u00E9 par @" + AUTHOR_NAME);
 
-				categoryMessage += `├─────────────────────◊\n`;
-				categoryMessage += `│ 💡 Reply with command number\n`;
-				categoryMessage += `│    for detailed info\n`;
-				categoryMessage += `│ 💡 Type 0 to go back\n`;
-				categoryMessage += `╰─────────────────────◊\n`;
-				categoryMessage += `   Total: ${commands.length} commands`;
+      return message.reply(msg);
+    }
 
-				// Delete old onReply data and unsend previous message
-				global.GoatBot.onReply.delete(Reply.messageID);
-				try {
-					await api.unsendMessage(Reply.messageID);
-				} catch (error) {
-					console.error('Error unsending message:', error);
-				}
+    // 3. RECHERCHE
+    if (arg === "search" || arg === "find") {
+      const searchStr = args[1];
+      if (!searchStr) {
+        return message.reply(
+          "\uD83D\uDD0E " + fonts.bold("Recherche de commande") + "\nEntrez un mot-cl\u00E9 apr\u00E8s la commande.\n\n\uD83D\uDCCC " + fonts.bold("Exemple :") + " " + fonts.monospace(prefix + "help search money")
+        );
+      }
 
-				const sentMessage = await api.sendMessage(categoryMessage, event.threadID);
+      const results = [];
+      const searchLower = searchStr.toLowerCase();
 
-				// Set up onReply for command selection (Stage 2)
-				if (sentMessage) {
-					global.GoatBot.onReply.set(sentMessage.messageID, {
-						commandName: "help",
-						messageID: sentMessage.messageID,
-						author: event.senderID,
-						stage: 2,
-						commands: commands,
-						selectedCategory: selectedCategory,
-						parentCategories: Reply.categories,
-						parentCategoriesData: Reply.categoriesData
-					});
-				}
+      for (const [name, cmd] of commands) {
+        if (!cmd || !cmd.config) continue;
+        if (cmd.config.role > role) continue;
+        const cfg = cmd.config;
+        const desc = (cfg.description && (cfg.description.fr || cfg.description.en)) || "";
+        const aliasStr = Array.isArray(cfg.aliases) ? cfg.aliases.join(" ") : "";
+        const searchableText = (cfg.name + " " + (cfg.category || "") + " " + aliasStr + " " + desc).toLowerCase();
+        if (searchableText.includes(searchLower)) {
+          results.push(cmd);
+        }
+      }
 
-			} else if (Reply.stage === 2) {
-				// Check if user wants to go back to categories
-				if (choice === 0) {
-					const categoryNames = Reply.parentCategories;
-					const categories = Reply.parentCategoriesData;
-					
-					let helpMessage = '╭─────────────────────◊\n';
-					helpMessage += '│     📋 COMMAND CATEGORIES\n';
-					helpMessage += '├─────────────────────◊\n';
-					
-					categoryNames.forEach((category, index) => {
-						const commandCount = categories[category].length;
-						helpMessage += `│ ${index + 1}. ${category.charAt(0).toUpperCase() + category.slice(1)}\n`;
-						helpMessage += `│    └─ ${commandCount} commands\n`;
-					});
-					
-					helpMessage += '├─────────────────────◊\n';
-					helpMessage += '│ 💡 Reply with category number\n';
-					helpMessage += '│    to see commands\n';
-					helpMessage += '│ 💡 Type !help <cmdname>\n';
-					helpMessage += '│    for direct command info\n';
-					helpMessage += '╰─────────────────────◊\n';
-					helpMessage += '        💫 ST_BOT Help Menu';
+      if (results.length === 0) {
+        return message.reply("\uD83D\uDD0E " + fonts.bold("R\u00E9sultats (0)") + "\n\u274C Aucune commande trouv\u00E9e pour \"" + searchStr + "\".");
+      }
 
-					// Delete old onReply data and unsend previous message
-					global.GoatBot.onReply.delete(Reply.messageID);
-					try {
-						await api.unsendMessage(Reply.messageID);
-					} catch (error) {
-						console.error('Error unsending message:', error);
-					}
+      const topResults = results.slice(0, 8);
+      let msg = "\uD83D\uDD0E " + fonts.bold("R\u00C9SULTATS POUR \"" + searchStr.toUpperCase() + "\"") + " (" + topResults.length + "/" + results.length + ")\n\n";
 
-					const sentMessage = await api.sendMessage(helpMessage, event.threadID);
-					
-					// Set up onReply for category selection (back to Stage 1)
-					if (sentMessage) {
-						global.GoatBot.onReply.set(sentMessage.messageID, {
-							commandName: "help",
-							messageID: sentMessage.messageID,
-							author: event.senderID,
-							stage: 1,
-							categories: categoryNames,
-							categoriesData: categories
-						});
-					}
-					return;
-				}
+      for (const cmd of topResults) {
+        const cfg = cmd.config;
+        const aliasesList = Array.isArray(cfg.aliases) && cfg.aliases.length > 0 ? " (" + cfg.aliases.join(", ") + ")" : "";
+        const desc = (cfg.description && (cfg.description.fr || cfg.description.en)) || "Aucune description";
+        msg += "\uD83D\uDD38 " + fonts.bold(prefix + cfg.name) + aliasesList + "\n";
+        msg += "   \u2514 " + desc + "\n\n";
+      }
 
-				// Stage 3: User selected a specific command - show full details
-				if (isNaN(choice) || choice < 1 || choice > Reply.commands.length) {
-					return api.sendMessage(`❌ Invalid choice. Please reply with a number between 1 and ${Reply.commands.length}, or 0 to go back.`, event.threadID, event.messageID);
-				}
+      msg += "\uD83D\uDC51 " + fonts.bold("Cr\u00E9\u00E9 par @" + AUTHOR_NAME);
 
-				const selectedCommand = Reply.commands[choice - 1];
+      return message.reply(msg);
+    }
 
-				// Delete old onReply data and unsend previous message
-				global.GoatBot.onReply.delete(Reply.messageID);
-				try {
-					await api.unsendMessage(Reply.messageID);
-				} catch (error) {
-					console.error('Error unsending message:', error);
-				}
+    // 4. DETAILS D'UNE COMMANDE
+    const cmdName = arg;
+    let cmd = commands.get(cmdName);
+    if (!cmd) {
+      const alias = aliases.get(cmdName);
+      if (alias) cmd = commands.get(alias);
+    }
 
-				try {
-					// Load the actual command file to get complete details
-					const cmdsFolderPath = path.join(__dirname, '.');
-					const files = fs.readdirSync(cmdsFolderPath).filter(file => file.endsWith('.js'));
-					
-					let fullCommand = null;
-					for (const file of files) {
-						try {
-							const command = require(path.join(cmdsFolderPath, file));
-							if (command.config.name.toLowerCase() === selectedCommand.name.toLowerCase()) {
-								fullCommand = command;
-								break;
-							}
-						} catch (error) {
-							// Skip invalid command files
-						}
-					}
+    if (!cmd) {
+      return message.reply("\u274C La commande " + fonts.bold("\"" + cmdName + "\"") + " est introuvable.\n\uD83D\uDCA1 Tape " + fonts.monospace(prefix + "help search " + cmdName) + " pour chercher.");
+    }
 
-					if (!fullCommand) {
-						fullCommand = { config: selectedCommand };
-					}
+    const cfg = cmd.config;
 
-					let commandDetails = `╭─────────────────────◊\n`;
-					commandDetails += `│  🔹 COMMAND DETAILS\n`;
-					commandDetails += `├─────────────────────◊\n`;
-					commandDetails += `│ ⚡ Name: ${fullCommand.config.name}\n`;
-					commandDetails += `│ 📝 Version: ${fullCommand.config.version || 'N/A'}\n`;
-					commandDetails += `│ 👤 Author: ${fullCommand.config.author || 'Unknown'}\n`;
-					commandDetails += `│ 🔐 Role: ${fullCommand.config.role !== undefined ? fullCommand.config.role : 'N/A'}\n`;
-					commandDetails += `│ 📂 Category: ${fullCommand.config.category || 'uncategorized'}\n`;
-					commandDetails += `│ 💎 Premium: ${fullCommand.config.premium == true ? '✅ Required' : '❌ Not Required'}\n`;
-					commandDetails += `│ 🔧 Use Prefix: ${fullCommand.config.usePrefix !== undefined ? (fullCommand.config.usePrefix ? '✅ Required' : '❌ Not Required') : '⚙️ Global Setting'}\n`;
+    let usage = (cfg.guide && (cfg.guide.fr || cfg.guide.en)) || "Aucun guide disponible";
+    usage = usage.replace(/{pn}/g, prefix + cfg.name).replace(/{p}/g, prefix).replace(/{n}/g, cfg.name);
 
-					if (fullCommand.config.aliases && fullCommand.config.aliases.length > 0) {
-						commandDetails += `│ 🔄 Aliases: ${fullCommand.config.aliases.join(', ')}\n`;
-					}
+    const roleText =
+      cfg.role == 0 ? "\uD83D\uDC64 Tous les utilisateurs" :
+      cfg.role == 1 ? "\uD83D\uDEE1\uFE0F Admins du groupe" :
+      cfg.role == 2 ? "\uD83D\uDC51 Cr\u00E9ateur du bot" : "\u2753 Inconnu";
 
-					if (fullCommand.config.countDown !== undefined) {
-						commandDetails += `│ ⏱️ Cooldown: ${fullCommand.config.countDown}s\n`;
-					}
+    const catIcon = categoryIcons[(cfg.category || "").toLowerCase()] || "\uD83D\uDCA0";
+    const descText = (cfg.description && (cfg.description.fr || cfg.description.en)) || "Aucune";
+    const aliasText = Array.isArray(cfg.aliases) && cfg.aliases.length > 0 ? cfg.aliases.join(", ") : "Aucun";
 
-					// Display unsend configuration if present
-					if (fullCommand.config.unsend !== undefined && fullCommand.config.unsend !== null) {
-						let unsendDisplay;
-						if (typeof fullCommand.config.unsend === 'number') {
-							unsendDisplay = `${fullCommand.config.unsend}s`;
-						} else if (typeof fullCommand.config.unsend === 'string') {
-							unsendDisplay = fullCommand.config.unsend;
-						}
-						commandDetails += `│ 🗑️ Auto-unsend: ${unsendDisplay}\n`;
-					}
+    const detail =
+      "\u256D\u2500\u2500\u2500\u2500\u300C " + catIcon + " " + fonts.bold(toTitleCase(cfg.name)) + " \u300D\u2500\u2500\u2500\u2500\n" +
+      "\u2502\n" +
+      "\u2502 \uD83D\uDCDD " + fonts.bold("Description :") + "\n" +
+      "\u2502    " + descText + "\n" +
+      "\u2502\n" +
+      "\u2502 \uD83D\uDCBB " + fonts.bold("Utilisation :") + "\n" +
+      "\u2502    " + fonts.monospace(usage) + "\n" +
+      "\u2502\n" +
+      "\u2502 \uD83D\uDCC2 " + fonts.bold("Cat\u00E9gorie : ") + toTitleCase(cfg.category || "Autre") + "\n" +
+      "\u2502 \u23F1\uFE0F " + fonts.bold("Cooldown : ") + (cfg.countDown || 1) + " seconde(s)\n" +
+      "\u2502 \uD83D\uDD10 " + fonts.bold("Permission : ") + roleText + "\n" +
+      "\u2502 \uD83C\uDFF7\uFE0F " + fonts.bold("Alias : ") + aliasText + "\n" +
+      "\u2502 \uD83D\uDC68\u200D\uD83D\uDCBB " + fonts.bold("Auteur : ") + (cfg.author || "Inconnu") + "\n" +
+      "\u2502\n" +
+      "\u2570\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500";
 
-					commandDetails += `├─────────────────────◊\n`;
-
-					// Description
-					if (fullCommand.config.description) {
-						const desc = typeof fullCommand.config.description === 'string' ? fullCommand.config.description : fullCommand.config.description.en || 'No description available';
-						commandDetails += `│ 📋 Description:\n│ ${desc}\n├─────────────────────◊\n`;
-					}
-
-					// Guide/Usage
-					let guideText = 'No guide available';
-					if (fullCommand.config.guide) {
-						guideText = typeof fullCommand.config.guide === 'string' ? fullCommand.config.guide : fullCommand.config.guide.en || 'No guide available';
-					}
-
-					commandDetails += `│ 📚 Usage Guide:\n│ ${guideText.replace(/{pn}/g, `!${fullCommand.config.name}`)}\n`;
-
-					commandDetails += `╰─────────────────────◊\n`;
-					commandDetails += `     💫 ST_BOT Command Info`;
-
-					// Send command details (final stage - no new onReply needed)
-					await api.sendMessage(commandDetails, event.threadID);
-					
-				} catch (error) {
-					console.error('Error sending command details:', error);
-					await api.sendMessage('❌ An error occurred while displaying command details.', event.threadID, event.messageID);
-				}
-			}
-		} catch (error) {
-			console.error('Error in help onReply:', error);
-			api.sendMessage('❌ An error occurred while processing your request.', event.threadID, event.messageID);
-		}
-	}
+    return message.reply(detail);
+  }
 };
+		  

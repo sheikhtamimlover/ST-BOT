@@ -1,4 +1,3 @@
-
 const fs = require('fs-extra');
 const path = require('path');
 
@@ -10,7 +9,8 @@ module.exports = {
     countDown: 5,
     role: 2,
     description: {
-      en: "Manage group notification settings"
+      en: "Manage group notification settings",
+      fr: "Gérer les paramètres de notification des groupes"
     },
     category: "admin",
     guide: {
@@ -19,7 +19,13 @@ module.exports = {
         + "{pn} add [threadID] - Add thread to allowed list (use current thread if no ID provided)\n"
         + "{pn} remove [threadID] - Remove thread from allowed list\n"
         + "{pn} list - Show all allowed threads with serial numbers\n"
-        + "{pn} r <serial> - Remove thread by serial number from list"
+        + "{pn} r <serial> - Remove thread by serial number from list",
+      fr: "{pn} enable - Activer les notifications de groupe globalement\n"
+        + "{pn} disable - Désactiver les notifications de groupe globalement\n"
+        + "{pn} add [threadID] - Ajouter un groupe à la liste autorisée (utilise le groupe actuel si aucun ID n'est fourni)\n"
+        + "{pn} remove [threadID] - Retirer un groupe de la liste autorisée\n"
+        + "{pn} list - Afficher tous les groupes autorisés avec leurs numéros de série\n"
+        + "{pn} r <numéro> - Retirer un groupe de la liste par son numéro de série"
     }
   },
 
@@ -27,6 +33,8 @@ module.exports = {
     en: {
       enabled: "✅ Group notifications have been enabled globally.",
       disabled: "❌ Group notifications have been disabled globally.",
+      statusOn: "✅ Enabled",
+      statusOff: "❌ Disabled",
       addedCurrent: "✅ Added current thread to group notification list.\nThread ID: %1\nThread Name: %2",
       addedSpecific: "✅ Added thread to group notification list.\nThread ID: %1\nThread Name: %2",
       removed: "✅ Removed thread from group notification list.\nThread ID: %1",
@@ -39,16 +47,40 @@ module.exports = {
       listStatus: "Status: %1\n\n",
       listThreads: "Allowed Threads (%1):\n",
       listItem: "%1. %2\n   ID: %3\n",
+      listFooter: "\n━━━━━━━━━━━━━━━━━━━━━\n\n💡 Use '{pn} r <serial>' to remove by number",
       noThreadName: "Unknown Thread",
       restartRequired: "\n⚠️ Please restart the bot for changes to take effect.\nUse: {pn}restart",
       invalidThreadId: "❌ Invalid thread ID provided.",
       cannotGetThreadInfo: "⚠️ Could not get thread information for ID: %1"
+    },
+    fr: {
+      enabled: "✅ Les notifications de groupe ont été activées globalement.",
+      disabled: "❌ Les notifications de groupe ont été désactivées globalement.",
+      statusOn: "✅ Activées",
+      statusOff: "❌ Désactivées",
+      addedCurrent: "✅ Le groupe actuel a été ajouté à la liste des notifications.\nID du groupe : %1\nNom du groupe : %2",
+      addedSpecific: "✅ Le groupe a été ajouté à la liste des notifications.\nID du groupe : %1\nNom du groupe : %2",
+      removed: "✅ Le groupe a été retiré de la liste des notifications.\nID du groupe : %1",
+      removedBySerial: "✅ Le groupe a été retiré de la liste.\nID du groupe : %1\nNom du groupe : %2",
+      alreadyExists: "⚠️ Ce groupe est déjà dans la liste autorisée.",
+      notInList: "⚠️ Ce groupe n'est pas dans la liste autorisée.",
+      invalidSerial: "❌ Numéro de série invalide. Veuillez utiliser un numéro de la liste.",
+      emptyList: "📋 La liste des groupes pour les notifications est vide.\n\nStatut actuel : %1\n\nUtilisez '{pn} add' pour ajouter des groupes.",
+      listHeader: "📋 Paramètres des Notifications de Groupe\n━━━━━━━━━━━━━━━━━━━━━\n\n",
+      listStatus: "Statut : %1\n\n",
+      listThreads: "Groupes autorisés (%1) :\n",
+      listItem: "%1. %2\n   ID : %3\n",
+      listFooter: "\n━━━━━━━━━━━━━━━━━━━━━\n\n💡 Utilisez '{pn} r <numéro>' pour supprimer par numéro",
+      noThreadName: "Groupe inconnu",
+      restartRequired: "\n⚠️ Veuillez redémarrer le bot pour que les changements prennent effet.\nUtilisez : {pn}restart",
+      invalidThreadId: "❌ L'ID de groupe fourni est invalide.",
+      cannotGetThreadInfo: "⚠️ Impossible de récupérer les infos du groupe pour l'ID : %1"
     }
   },
 
-  ST: async function({ message, args, threadsData, getLang, commandName, api, event }) {
+  onStart: async function({ message, args, getLang, api, event }) {
     const configPath = path.join(__dirname, '../../config.json');
-    const config = require(configPath);
+    const config = await fs.readJson(configPath);
     
     if (!config.groupNoti) {
       config.groupNoti = {
@@ -149,7 +181,7 @@ module.exports = {
 
       case "list":
       default: {
-        const status = config.groupNoti.enable ? "✅ Enabled" : "❌ Disabled";
+        const status = config.groupNoti.enable ? getLang("statusOn") : getLang("statusOff");
         
         if (config.groupNoti.threadIds.length === 0) {
           return message.reply(getLang("emptyList", status));
@@ -173,11 +205,15 @@ module.exports = {
           msg += getLang("listItem", i + 1, threadName, tid);
         }
 
-        msg += "\n━━━━━━━━━━━━━━━━━━━━━";
-        msg += `\n\n💡 Use '{pn} r <serial>' to remove by number`;
+        msg += getLang("listFooter");
 
         return message.reply(msg);
       }
     }
+  },
+
+  ST: async function(ctx) {
+    return this.onStart(ctx);
   }
 };
+      

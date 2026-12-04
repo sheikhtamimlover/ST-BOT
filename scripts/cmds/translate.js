@@ -6,7 +6,7 @@ module.exports = {
 		name: "translate",
 		aliases: ["trans"],
 		version: "1.5",
-		author: "NTKhang",
+		author: "Aminul Sardar",
 		countDown: 5,
 		role: 0,
 		description: {
@@ -153,4 +153,4 @@ async function translate(text, langCode) {
 async function translateAndSendMessage(content, langCodeTrans, message, getLang) {
 	const { text, lang } = await translate(content.trim(), langCodeTrans.trim());
 	return message.reply(`${text}\n\n${getLang("translateTo", lang, langCodeTrans)}`);
-}
+			}

@@ -1,11 +1,12 @@
+
 const { getStreamsFromAttachment } = global.utils;
 
 module.exports = {
 	config: {
 		name: "notification",
-		aliases: ["notify", "noti"],
-		version: "1.7",
-		author: "NTKhang",
+		aliases: ["notifi", "noti"],
+		version: "2.2",
+		author: "国︱PEDRI ぐ條",
 		countDown: 5,
 		role: 2,
 		description: {
@@ -24,77 +25,181 @@ module.exports = {
 	langs: {
 		vi: {
 			missingMessage: "Vui lòng nhập tin nhắn bạn muốn gửi đến tất cả các nhóm",
-			notification: "Thông báo từ admin bot đến tất cả nhóm chat (không phản hồi tin nhắn này)",
 			sendingNotification: "Bắt đầu gửi thông báo từ admin bot đến %1 nhóm chat",
 			sentNotification: "✅ Đã gửi thông báo đến %1 nhóm thành công",
 			errorSendingNotification: "Có lỗi xảy ra khi gửi đến %1 nhóm:\n%2"
 		},
 		en: {
 			missingMessage: "Please enter the message you want to send to all groups",
-			notification: "Notification from admin bot to all chat groups (do not reply to this message)",
 			sendingNotification: "Start sending notification from admin bot to %1 chat groups",
 			sentNotification: "✅ Sent notification to %1 groups successfully",
 			errorSendingNotification: "An error occurred while sending to %1 groups:\n%2"
 		}
 	},
 
-	onStart: async function ({ message, api, event, args, commandName, envCommands, threadsData, getLang }) {
+	onStart: async function ({
+		message,
+		api,
+		event,
+		args,
+		commandName,
+		envCommands,
+		threadsData,
+		getLang
+	}) {
 		const { delayPerGroup } = envCommands[commandName];
+
 		if (!args[0])
 			return message.reply(getLang("missingMessage"));
+
+		const adminID = event.senderID;
+		let adminName = "Admin";
+
+		try {
+			const adminInfo = await api.getUserInfo(adminID);
+			adminName = adminInfo[adminID]?.name || "Admin";
+		}
+		catch (e) {
+			adminName = "Admin";
+		}
+
+		const wrapText = (text, max = 22) => {
+			const words = text.split(/\s+/);
+			const lines = [];
+			let line = "";
+
+			for (const word of words) {
+				if (line && (line + " " + word).length > max) {
+					lines.push(line);
+					line = word;
+				}
+				else {
+					line += (line ? " " : "") + word;
+				}
+			}
+
+			if (line) lines.push(line);
+
+			return lines.map(line => `│ ${line}`).join("\n");
+		};
+
+		const formattedMessage = wrapText(args.join(" "));
+
 		const formSend = {
-			body: `${getLang("notification")}\n────────────────\n${args.join(" ")}`,
+			body: `╭─ 📬 NOTIFICATION 📬──╮
+│
+│ ╭─ ⚜️ 𝗔𝗗𝗠𝗜𝗡    ────╮
+│ │ @${adminName}
+│ ╰──────────────
+│
+├──────────────────
+│
+${formattedMessage}
+│
+╰───── 〔 END 〕─────╯`,
+			mentions: [
+				{
+					tag: `@${adminName}`,
+					id: adminID
+				}
+			],
 			attachment: await getStreamsFromAttachment(
 				[
-					...event.attachments,
+					...(event.attachments || []),
 					...(event.messageReply?.attachments || [])
-				].filter(item => ["photo", "png", "animated_image", "video", "audio"].includes(item.type))
+				].filter(item =>
+					["photo", "png", "animated_image", "video", "audio"].includes(item.type)
+				)
 			)
 		};
 
-		const allThreadID = (await threadsData.getAll()).filter(t => t.isGroup && t.members.find(m => m.userID == api.getCurrentUserID())?.inGroup);
-		message.reply(getLang("sendingNotification", allThreadID.length));
+		const allThreadID = (await threadsData.getAll()).filter(t =>
+			t.isGroup &&
+			t.members.find(m =>
+				m.userID == api.getCurrentUserID()
+			)?.inGroup
+		);
+
+		message.reply(
+			getLang("sendingNotification", allThreadID.length)
+		);
 
 		let sendSucces = 0;
 		const sendError = [];
-		const wattingSend = [];
+		const waitingSend = [];
 
 		for (const thread of allThreadID) {
 			const tid = thread.threadID;
+
 			try {
-				wattingSend.push({
+				waitingSend.push({
 					threadID: tid,
 					pending: api.sendMessage(formSend, tid)
 				});
-				await new Promise(resolve => setTimeout(resolve, delayPerGroup));
+
+				await new Promise(resolve =>
+					setTimeout(resolve, delayPerGroup)
+				);
 			}
 			catch (e) {
-				sendError.push(tid);
+				sendError.push({
+					threadIDs: [tid],
+					errorDescription:
+						e.errorDescription ||
+						e.message ||
+						"Unknown error"
+				});
 			}
 		}
 
-		for (const sended of wattingSend) {
+		for (const sended of waitingSend) {
 			try {
 				await sended.pending;
 				sendSucces++;
 			}
 			catch (e) {
-				const { errorDescription } = e;
-				if (!sendError.some(item => item.errorDescription == errorDescription))
-					sendError.push({
-						threadIDs: [sended.threadID],
+				const errorDescription =
+					e.errorDescription ||
+					e.message ||
+					"Unknown error";
+
+				let existing = sendError.find(item =>
+					item.errorDescription == errorDescription
+				);
+
+				if (!existing) {
+					existing = {
+						threadIDs: [],
 						errorDescription
-					});
-				else
-					sendError.find(item => item.errorDescription == errorDescription).threadIDs.push(sended.threadID);
+					};
+					sendError.push(existing);
+				}
+
+				existing.threadIDs.push(sended.threadID);
 			}
 		}
 
 		let msg = "";
+
 		if (sendSucces > 0)
 			msg += getLang("sentNotification", sendSucces) + "\n";
+
 		if (sendError.length > 0)
-			msg += getLang("errorSendingNotification", sendError.reduce((a, b) => a + b.threadIDs.length, 0), sendError.reduce((a, b) => a + `\n - ${b.errorDescription}\n  + ${b.threadIDs.join("\n  + ")}`, ""));
-		message.reply(msg);
+			msg += getLang(
+				"errorSendingNotification",
+				sendError.reduce(
+					(a, b) => a + b.threadIDs.length, 0
+				),
+				sendError.reduce(
+					(a, b) =>
+						a +
+						`\n - ${b.errorDescription}\n  + ${b.threadIDs.join("\n  + ")}`,
+					""
+				)
+			);
+
+		if (msg)
+			message.reply(msg);
 	}
 };
+			

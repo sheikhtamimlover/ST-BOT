@@ -1,13 +1,13 @@
 {
   "mainThreadId": "",
-  "notesMainThreadId": "MANDATORY: Set your main thread ID here. Use the 'tid' command to get your thread ID, then paste it here and restart the bot.",
+  "notesMainThreadId": "OBLIGATOIRE : indiquez ici l'ID de votre fil principal. Utilisez la commande 'tid' pour obtenir l'ID du fil, collez-le ici puis redémarrez le bot.",
   "botAccount": {
     "email": "",
     "password": "",
     "twoFactorCode": "",
     "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.6.2 Safari/605.1.15",
     "autoUseWhenEmpty": true,
-    "notes": "Bot account configuration. When account.txt is empty, bot will automatically attempt to fetch cookies from this account. 2FA is now supported - enter your 6-digit code in twoFactorCode field or the bot will prompt you during login."
+    "notes": "Configuration du compte du bot. Lorsque account.txt est vide, le bot tentera automatiquement de récupérer les cookies depuis ce compte. La 2FA est désormais prise en charge : saisissez votre code à 6 chiffres dans twoFactorCode ou le bot vous le demandera lors de la connexion."
   },
   "twoIdMode": {
     "enable": false,
@@ -18,21 +18,21 @@
       "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.6.2 Safari/605.1.15"
     },
     "autoSwitchOnError": true,
-    "notes": "Two account mode. Primary account uses account.txt. Secondary account uses account.txt2. If enabled and autoSwitchOnError is true, bot will automatically switch to secondary account on MQTT errors only."
+    "notes": "Mode double compte. Le compte principal utilise account.txt. Le compte secondaire utilise account.txt2. Si activé et que autoSwitchOnError est vrai, le bot passera automatiquement au compte secondaire uniquement en cas d'erreurs MQTT."
   },
   "bioUpdate": {
     "enable": false,
     "bioText": "",
     "updateOnce": true,
-    "notes": "Bio update system. When enabled, bot will update user bio on startup. If updateOnce is true, bio will only be updated once and not on every restart. Leave bioText empty to disable."
+    "notes": "Système de mise à jour de la bio. Lorsqu'il est activé, le bot met à jour la bio de l'utilisateur au démarrage. Si updateOnce est vrai, la bio n'est mise à jour qu'une seule fois et pas à chaque redémarrage. Laissez bioText vide pour désactiver."
   },
-  "antiInbox": true,
-  "nickNameBot": "ST | BOT",
+  "antiInbox": false,
+  "nickNameBot": "𝐌𝐑 U𝐋𝐓I𝐌𝐀TUM 🗿",
   "prefix": "!",
   "usePrefix": {
     "enable": true,
     "adminUsePrefix": {
-      "enable": true,
+      "enable": false,
       "specificUids": []
     }
   },
@@ -40,26 +40,32 @@
     "enable": false,
     "ignoreCommand": []
   },
-  "adminBot": [],
+  "creator": ["61593634815551"],
+  "developer": ["61593634815551"],
+  "adminBot": ["61593634815551"],
+  "premium": ["61593634815551"],
+  "vipuser": ["61593634815551"],
+  "premiumUsers": ["61593634815551"],
+  "devUsers": ["61593634815551"],
   "whiteListMode": {
     "enable": false,
     "whiteListIds": [],
-    "notes": "if you enable this feature, only the ids in the whiteListIds list can use the bot"
+    "notes": "Si vous activez cette fonctionnalité, seuls les identifiants présents dans whiteListIds pourront utiliser le bot."
   },
   "whiteListModeThread": {
     "enable": false,
     "whiteListThreadIds": [],
-    "notes": "if you enable this feature, only the thread in the whiteListThreadIds list can use the bot",
-    "how_it_work": "if you enable both whiteListMode and whiteListModeThread, the system will check if the user is in whiteListIds, then check if the thread is in whiteListThreadIds, if one of the conditions is true, the user can use the bot"
+    "notes": "Si vous activez cette fonctionnalité, seuls les fils de discussion présents dans whiteListThreadIds pourront utiliser le bot.",
+    "how_it_work": "Si vous activez à la fois whiteListMode et whiteListModeThread, le système vérifie si l'utilisateur est dans whiteListIds, puis si le fil est dans whiteListThreadIds ; si l'une des conditions est vraie, l'utilisateur peut utiliser le bot."
   },
   "database": {
-    "type": "sqlite",
-    "uriMongodb": "",
+    "type": "mongodb",
+    "uriMongodb": "mongodb+srv://Hinata:W2fNh.H9iWFU22F@cluster0.cyattib.mongodb.net/OZADNOOB1?retryWrites=true&w=majority&appName=Cluster0",
     "autoSyncWhenStart": false,
     "autoRefreshThreadInfoFirstTime": true,
-    "notes": "(1) type selects 'json' or 'sqlite' or 'mongodb'. If you choose mongodb, enter uri connect mongodb in the uriMongodb section, instructions to get uri connect mongodb at: https://youtu.be/z1f9urHW5xY. I recommend using 'mongodb' or 'sqlite', json is not recommended because it is not stable. (2) when you set autoSyncWhenStart to true, the bot will automatically synchronize the data in the database when starting the bot, this will make the bot start slower. (3) when you set autoRefreshThreadInfoFirstTime to true, the bot will automatically refresh the thread information when get first message from the thread since starting the bot"
+    "notes": "(1) type choisit 'json', 'sqlite' ou 'mongodb'. Si vous choisissez mongodb, saisissez l'URI de connexion MongoDB dans uriMongodb ; instructions pour obtenir l'URI MongoDB : https://youtu.be/z1f9urHW5xY. Il est recommandé d'utiliser 'mongodb' ou 'sqlite' ; 'json' est déconseillé car instable. (2) Lorsque autoSyncWhenStart est vrai, le bot synchronise automatiquement les données de la base au démarrage, ce qui ralentit le démarrage. (3) Lorsque autoRefreshThreadInfoFirstTime est vrai, le bot actualise automatiquement les informations du fil lors du premier message reçu depuis le démarrage du bot."
   },
-  "timeZone": "Asia/Dhaka",
+  "timeZone": "Africa/kinshasa",
   "dashBoard": {
     "enable": true,
     "expireVerifyCode": 300000,
@@ -67,7 +73,7 @@
     "passwordProtection": {
       "enable": false,
       "password": "",
-      "notes": "Enable password protection for dashboard access"
+      "notes": "Active la protection par mot de passe pour l'accès au tableau de bord."
     }
   },
   "serverUptime": {
@@ -81,51 +87,51 @@
   },
   "updateNotification": {
     "enable": false,
-    "notes": "If true, bot will send update notifications to users. If false, update enforcement will be silent (no messages sent to users or admins)"
+    "notes": "Si vrai, le bot envoie des notifications de mise à jour aux utilisateurs. Si faux, l'application des mises à jour est silencieuse (aucun message envoyé aux utilisateurs ou aux admins)."
   },
   "autoRestart": {
     "time": null,
-    "notes": "you can set time is interval with milisecond or cron time, example: 1000, 10000, 60000, 3600000, 86400000, 0 0 * * *,... docs: https://www.npmjs.com/package/node-cron. If you set time is 0 or false or null, the bot will not auto restart"
+    "notes": "Vous pouvez définir un intervalle en millisecondes ou une expression cron, par exemple : 1000, 10000, 60000, 3600000, 86400000, 0 0 * * *, etc. Documentation : https://www.npmjs.com/package/node-cron. Si la valeur est 0, false ou null, le bot ne redémarre pas automatiquement."
   },
   "autoUptime": {
     "enable": false,
     "timeInterval": 180,
     "url": "",
-    "notes": "the value of timeInterval is seconds, url is the url you want to send the request to (automatically detected for hosting glitch or replit)"
+    "notes": "La valeur de timeInterval est en secondes ; url est l'adresse à laquelle envoyer la requête (détection automatique pour l'hébergement Glitch ou Replit)."
   },
   "autoLoadScripts": {
     "enable": false,
     "ignoreCmds": "",
     "ignoreEvents": "",
-    "notes": "this feature will automatically load the script when scripts have been changed, you can set ignoreCmds to ignore commands, ignoreEvents to ignore events, separate by comma or space, example: \"cmd1.js cmd2.js cmd3.js\" (without backslash)"
+    "notes": "Cette fonctionnalité recharge automatiquement les scripts lorsqu'ils sont modifiés. Vous pouvez définir ignoreCmds pour ignorer des commandes et ignoreEvents pour ignorer des événements, séparés par une virgule ou un espace, par exemple : \"cmd1.js cmd2.js cmd3.js\" (sans antislash)."
   },
   "autoRefreshFbstate": true,
   "autoReloginWhenChangeAccount": false,
-  "autoRestartWhenListenMqttError": true,
+  "autoRestartWhenListenMqttError": false,
   "restartListenMqtt": {
-    "enable": true,
+    "enable": false,
     "timeRestart": 3600000,
     "delayAfterStopListening": 2000,
     "logNoti": false,
-    "notes": "the value of timeRestart and delayAfterStopListening is milisecond, You shouldn't edit this if you don't know what it is"
+    "notes": "Les valeurs de timeRestart et delayAfterStopListening sont en millisecondes. Ne modifiez pas ces paramètres si vous ne savez pas à quoi ils correspondent."
   },
   "notiWhenListenMqttError": {
-    "notes": "This is the message when the bot is listening to the mqtt server and the mqtt server stops working due to account problems such as: locked acc, blocked due to spam,... bot will automatically send notifications to parts of your settings. You must change enable to true to use this feature. See bot/login/handlerWhenListenHasError.js file for details on how it works",
+    "notes": "Message envoyé lorsque le bot écoute le serveur MQTT et que celui-ci s'arrête à cause d'un problème de compte (compte verrouillé, bloqué pour spam, etc.). Le bot envoie automatiquement des notifications selon vos paramètres. Vous devez passer enable à true pour utiliser cette fonction. Consultez le fichier bot/login/handlerWhenListenHasError.js pour plus de détails.",
     "gmail": {
       "enable": false,
       "emailGetNoti": "",
-      "note": "Bot will use gmailAccount to send email to emailGetNoti, can send notifications to many email, separate by comma or space, example: \"example1@gmail.com example2@gmail.com\" (without backslash)"
+      "note": "Le bot utilise gmailAccount pour envoyer un e-mail vers emailGetNoti ; vous pouvez envoyer des notifications à plusieurs adresses séparées par une virgule ou un espace, par exemple : \"exemple1@gmail.com exemple2@gmail.com\" (sans antislash)."
     },
     "telegram": {
       "enable": false,
       "botToken": "",
       "chatId": "",
-      "note": "Can send notifications to many chatId, separate by comma or space, example: \"123456789 987654321\" (without backslash)"
+      "note": "Vous pouvez envoyer des notifications à plusieurs chatId séparés par une virgule ou un espace, par exemple : \"123456789 987654321\" (sans antislash)."
     },
     "discordHook": {
       "enable": false,
       "webhookUrl": "",
-      "note": "Can send notifications to many webhookUrl, separate by comma or space, example: \"https://discord.com/api/webhooks/123456789/123456789 https://discord.com/api/webhooks/987654321/987654321\" (without backslash)"
+      "note": "Vous pouvez envoyer des notifications à plusieurs webhookUrl séparées par une virgule ou un espace, par exemple : \"https://discord.com/api/webhooks/123456789/123456789 https://discord.com/api/webhooks/987654321/987654321\" (sans antislash)."
     }
   },
   "botStartupNotification": {
@@ -140,8 +146,8 @@
       "enable": false,
       "adminId": ""
     },
-    "message": "🤖 ST-BOT is online and ready!",
-    "notes": "Bot startup notification settings. @msgr thread IDs are sent after E2EE is fully ready."
+    "message": "𝐌𝐑 U𝐋𝐓I𝐌𝐀TUM 🗿 est en ligne et prêt ! 🇫🇷",
+    "notes": "Paramètres de notification au démarrage du bot. Les ID de fils @msgr sont envoyés une fois l'E2EE entièrement prêt."
   },
   "threadApproval": {
     "enable": false,
@@ -150,7 +156,7 @@
     "sendNotifications": true,
     "sendThreadMessage": true,
     "autoApprovedThreads": [],
-    "notes": "Thread approval system. When enabled, bot will only respond in approved threads. adminNotificationThreads: array of thread IDs where approval notifications will be sent. autoApproveExisting: if true, all existing threas will be automatically approved when this feature is first enabled. sendNotifications: if false, no admin notifications sent. sendThreadMessage: if false, no message sent to new thread. autoApprovedThreads: array of thread IDs that will be automatically approved without manual intervention."
+    "notes": "Système d'approbation des fils de discussion. Lorsqu'il est activé, le bot ne répond que dans les fils approuvés. adminNotificationThreads : tableau d'ID de fils où envoyer les notifications d'approbation. autoApproveExisting : si vrai, tous les fils existants sont approuvés automatiquement à la première activation. sendNotifications : si faux, aucune notification admin n'est envoyée. sendThreadMessage : si faux, aucun message n'est envoyé dans le nouveau fil. autoApprovedThreads : tableau d'ID de fils approuvés automatiquement sans intervention manuelle."
   },
   "botLogging": {
     "enable": false,
@@ -160,27 +166,27 @@
     "silentOnDisabledThreads": true,
     "logBotAdded": false,
     "logBotKicked": true,
-    "notes": "Bot logging system. sendToThreads: if true, sends bot logs to specified thread IDs. logThreadIds: array of thread IDs where bot logs will be sent. sendToAdmins: if true, sends logs to admin IDs. silentOnDisabledThreads: if true, suppresses console errors for disabled threads. logBotAdded/logBotKicked: separate controls for added/kicked events."
+    "notes": "Système de journalisation du bot. sendToThreads : si vrai, envoie les journaux vers les ID de fils indiqués. logThreadIds : tableau d'ID de fils recevant les journaux. sendToAdmins : si vrai, envoie les journaux aux ID admin. silentOnDisabledThreads : si vrai, masque les erreurs console pour les fils désactivés. logBotAdded/logBotKicked : contrôles séparés pour l'ajout et l'expulsion du bot."
   },
   "groupNoti": {
     "enable": false,
     "threadIds": [],
-    "notes": "Group notification settings. If enable is true and threadIds is empty, it will work in all threads. If threadIds has values, it will only work in those specific threads."
+    "notes": "Paramètres de notification de groupe. Si enable est vrai et threadIds est vide, cela fonctionne dans tous les fils. Si threadIds contient des valeurs, cela ne fonctionne que dans ces fils précis."
   },
   "antiReact": {
     "enable": true,
     "reactByUnsend": {
       "enable": true,
       "emojis": [
-        "👍"
+        "✅"
       ]
     },
     "reactByRemove": {
       "enable": true,
-      "emoji": "⚠"
+      "emoji": "❌"
     },
     "onlyAdminBot": true,
-    "notes": "If enabled, bot will unsend BOT MESSAGES when admins react with unsend emojis, and remove users when admins react with remove emoji. Only works for bot admins."
+    "notes": "Si activé, le bot annule l'envoi (unsend) de SES PROPRES MESSAGES lorsque des admins réagissent avec un émoji d'annulation, et retire des utilisateurs lorsque des admins réagissent avec l'émoji de retrait. Fonctionne uniquement pour les admins du bot."
   },
   "hideNotiMessage": {
     "commandNotFound": false,
@@ -202,7 +208,7 @@
     "typ": false,
     "presence": false,
     "e2eeAll": false,
-    "notes_e2ee": "e2eeAll: if true, all E2EE encrypted events (e2ee_message, e2ee_message_reaction, e2ee_message_edit, etc.) are printed to console when disableAll is false. Set to false to silence E2EE event logs."
+    "notes_e2ee": "e2eeAll : si vrai, tous les événements chiffrés E2EE (e2ee_message, e2ee_message_reaction, e2ee_message_edit, etc.) sont affichés dans la console lorsque disableAll est faux. Mettez sur false pour réduire les journaux d'événements E2EE."
   },
   "optionsFca": {
     "forceLogin": true,
@@ -214,29 +220,36 @@
     "selfListenEvent": true,
     "autoMarkDelivery": false,
     "autoReconnect": false,
-    "notes": "Document here: https://github.com/sheikhtamimlover/fb-chat-api/blob/master/DOCS.md#apisetoptionsoptions "
+    "notes": "Documentation disponible ici : https://github.com/sheikhtamimlover/fb-chat-api/blob/master/DOCS.md#apisetoptionsoptions "
   },
   "enableTypingIndicator": true,
   "typingDuration": 1000,
   "e2eeTypingDuration": 3000,
   "e2ee": {
     "enable": true,
-    "saveType": "memory",
+    "saveType": "path",
     "devicePath": "database/e2ee-device.json",
-    "notes": "End-to-end encryption (E2EE / Labyrinth) for Messenger. Set enable to true to activate. saveType: 'memory' (device keys lost on restart — fast, no files), 'path' (persist device identity keys to devicePath — survives restarts, recommended for production). devicePath is only used when saveType is 'path'. Modeled after the database block."
+    "notes": "Chiffrement de bout en bout (E2EE / Labyrinth) pour Messenger. Passez enable sur true pour l'activer. saveType : 'memory' (clés de périphérique perdues au redémarrage — rapide, sans fichier), 'path' (persiste les clés d'identité du périphérique dans devicePath — survit aux redémarrages, recommandé en production). devicePath n'est utilisé que lorsque saveType est 'path'. Calqué sur le bloc database."
   },
   "stai": {
     "enable": true,
-    "provider": "openrouter",
+    "provider": "gemini",
+    "gemini": {
+      "apiKey": "AQ.Ab8RN6LpRBIyOvTPMGW4NLAspfAFdeLIm64s9YYDPg-MEKlQxA",
+      "model": "gemini-3.8-flash",
+      "temperature": 0.45,
+      "maxTokens": 4000,
+      "notes": "Fournisseur Google Gemini direct (Google AI Studio). Clé API commençant par AIza... depuis aistudio.google.com."
+    },
     "openrouter": {
       "apiKey": "",
-      "model": "google/gemini-2.5-flash",
+      "model": "openrouter/free",
       "siteUrl": "https://github.com/sheikhtamimlover/ST-BOT",
       "title": "STAI",
       "temperature": 0.45,
       "maxTokens": 4000,
       "reasoningEffort": "medium",
-      "notes": "OpenRouter provider — get API key at openrouter.ai. Model can be any OpenRouter model ID, e.g. google/gemini-2.5-flash, openai/gpt-oss-120b, anthropic/claude-3.5-sonnet, etc."
+      "notes": "Fournisseur OpenRouter : obtenez une clé API sur openrouter.ai. Le modèle peut être n'importe quel ID de modèle OpenRouter, ex. : google/gemini-2.5-flash, openai/gpt-oss-120b, anthropic/claude-3.5-sonnet, etc."
     },
     "groq": {
       "apiKey": "",
@@ -245,7 +258,7 @@
       "maxTokens": 1024,
       "topP": 0.95,
       "reasoningEffort": "default",
-      "notes": "Groq provider — get API key at console.groq.com. Fast inference. Free tier: 6000 TPM limit — maxProjectContextChars and maxMemoryMessages are kept small. Model examples: qwen/qwen3-32b, llama-3.3-70b-versatile, mixtral-8x7b-32768, gemma2-9b-it. Upgrade to Dev Tier for higher limits.",
+      "notes": "Fournisseur Groq : obtenez une clé API sur console.groq.com. Inférence rapide. Offre gratuite : limite de 6000 TPM — maxProjectContextChars et maxMemoryMessages sont maintenus bas. Exemples de modèles : qwen/qwen3-32b, llama-3.3-70b-versatile, mixtral-8x7b-32768, gemma2-9b-it. Passez au niveau Dev pour des limites plus élevées.",
       "maxProjectContextChars": 2000,
       "maxMemoryMessages": 3
     },
@@ -253,7 +266,7 @@
       "model": "@cf/openai/gpt-oss-120b",
       "accountId": "5c0a9ed030088152674e7d33fb7476bc",
       "apiToken": "2shi71LLxWwN8o9eLpXrtB6dl19R_jBtpXjd63Lr",
-      "notes": "StFree provider — Cloudflare Workers AI free tier. accountId: your Cloudflare account ID. apiToken: your CF API token with AI permission. Model examples: @cf/openai/gpt-oss-120b, @cf/meta/llama-3.1-8b-instruct, @cf/google/gemma-7b-it."
+      "notes": "Fournisseur StFree : offre gratuite Cloudflare Workers AI. accountId : votre ID de compte Cloudflare. apiToken : votre jeton API Cloudflare avec la permission AI. Exemples de modèles : @cf/openai/gpt-oss-120b, @cf/meta/llama-3.1-8b-instruct, @cf/google/gemma-7b-it."
     },
     "maxToolRounds": 6,
     "maxProjectContextChars": 60000,
@@ -269,7 +282,7 @@
     "allowWebSearch": true,
     "allowMatureLanguage": true,
     "saveChatHistory": true,
-    "notes": "STAI multi-provider AI agent. Set 'provider' to choose backend: 'openrouter' (openrouter.ai), 'groq' (console.groq.com, fast), or 'stfree' (Cloudflare AI, free tier). Switch at runtime with: !stai -provider groq | !stai -provider openrouter | !stai -provider stfree. Each provider has its own sub-object with apiKey/model settings. STAI is owner-only (role:2) — it can read/write project files, run shell commands, hot-load scripts, and store history."
+    "notes": "Agent IA multi-fournisseurs STAI. Définissez 'provider' pour choisir le moteur : 'gemini' (Google AI Studio), 'openrouter' (openrouter.ai), 'groq' (console.groq.com, rapide) ou 'stfree' (Cloudflare AI, offre gratuite). Changement à chaud possible avec : !stai -provider gemini | !stai -provider groq | !stai -provider openrouter | !stai -provider stfree. Chaque fournisseur possède son propre sous-objet avec apiKey/model. STAI est réservé au propriétaire (role:2) : il peut lire/écrire les fichiers du projet, exécuter des commandes shell, recharger des scripts à chaud et enregistrer l'historique."
   },
   "githubIntegration": {
     "enable": false,
@@ -290,6 +303,7 @@
       "replit.nix",
       "database/data"
     ],
-    "notes": "GitHub integration for auto-syncing changes. Set enable to true and fill in repoOwner, repoName, and token. Token should have repo permissions. Set autoSyncOnUpdate to true to auto-sync after updates."
+    "notes": "Intégration GitHub pour la synchronisation automatique des modifications. Passez enable sur true et renseignez repoOwner, repoName et token. Le jeton doit avoir les permissions repo. Passez autoSyncOnUpdate sur true pour synchroniser automatiquement après les mises à jour."
   }
-}
+    }
+    

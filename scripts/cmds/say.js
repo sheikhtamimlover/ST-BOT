@@ -1,175 +1,57 @@
-const axios = require('axios');
+
+const axios = require("axios");
 
 module.exports = {
   config: {
     name: "say",
-    aliases: [],
-    version: "2.0",
-    author: "ST | Sheikh Tamim",
+    aliases: ["vocale", "vocal", "voc"],
+    version: "2.1",
+    author: "国︱PEDRI ぐ條",
     countDown: 1,
     role: 0,
-    shortDescription: "say something",
-    longDescription: "",
+    shortDescription: "Envoyer un message vocal",
+    longDescription: "Transforme un texte en message vocal",
     category: "Voice Generator",
     guide: {
-      vi: "{pn} text ",
-      en: "{pn} text "
+      fr: "{pn} <texte>",
+      en: "{pn} <text>"
     }
   },
-  onStart: async function ({ api, message, args, event}) {
- let lng = "en"
- let say;
-    if(ln.includes(args[0])){
- lng = args[0]
- args.shift()
- say = encodeURIComponent(args.join(" "))
- } else{ say = args.join(" ")}
-      try {
-        let url = `https://translate.google.com/translate_tts?ie=UTF-8&tl=${lng}&client=tw-ob&q=${say}`
-message.reply({body:"",
-attachment: await global.utils.getStreamFromURL(url)
-})
-          } catch (e) {
-console.log(e)
-message.reply(`Enter text lmao `) }
- }
+
+  onStart: async function ({ message, args }) {
+    try {
+      if (!args.length) {
+        return message.reply("❌ Écris un texte à convertir en vocal !");
+      }
+
+      let lng = "fr";
+
+      // Permet de choisir une langue
+      const languages = ["fr", "en", "es", "de", "it"];
+
+      if (languages.includes(args[0].toLowerCase())) {
+        lng = args.shift().toLowerCase();
+      }
+
+      const say = encodeURIComponent(args.join(" "));
+
+      if (!say) {
+        return message.reply("❌ Écris un texte à convertir en vocal !");
+      }
+
+      const url =
+        `https://translate.google.com/translate_tts?ie=UTF-8&tl=${lng}&client=tw-ob&q=${say}`;
+
+      const stream = await global.utils.getStreamFromURL(url);
+
+      return message.reply({
+        body: "",
+        attachment: stream
+      });
+
+    } catch (error) {
+      console.error(error);
+      return message.reply("❌ Impossible de générer le vocal.");
+    }
+  }
 };
-const ln = [
- "af",
- "sq",
- "ar",
- "ay",
- "eu",
- "bn",
- "bs",
- "bg",
- "my",
- "ca",
- "km",
- "ch",
- "ce",
- "hr",
- "cs",
- "da",
- "dv",
- "nl",
- "en",
- "et",
- "fi",
- "fr",
- "de",
- "el",
- "gu",
- "he",
- "hu",
- "is",
- "id",
- "it",
- "ja",
- "jv",
- "kn",
- "kr",
- "ks",
- "kk",
- "rw",
- "kv",
- "kg",
- "ko",
- "kj",
- "ku",
- "ky",
- "lo",
- "la",
- "lv",
- "lb",
- "li",
- "ln",
- "lt",
- "lu",
- "mk",
- "mg",
- "ms",
- "ml",
- "mt",
- "gv",
- "mi",
- "mr",
- "mh",
- "ro",
- "mn",
- "na",
- "nv",
- "nd",
- "ng",
- "ne",
- "se",
- "no",
- "nb",
- "nn",
- "ii",
- "oc",
- "oj",
- "or",
- "om",
- "os",
- "pi",
- "pa",
- "ps",
- "fa",
- "pl",
- "pt",
- "qu",
- "rm",
- "rn",
- "ru",
- "sm",
- "sg",
- "sa",
- "sc",
- "sr",
- "sn",
- "sd",
- "si",
- "sk",
- "sl",
- "so",
- "st",
- "nr",
- "es",
- "su",
- "sw",
- "ss",
- "sv",
- "tl",
- "ty",
- "tg",
- "ta",
- "tt",
- "te",
- "th",
- "bo",
- "ti",
- "to",
- "ts",
- "tn",
- "tr",
- "tk",
- "tw",
- "ug",
- "uk",
- "ur",
- "uz",
- "ve",
- "vi",
- "vo",
- "wa",
- "cy",
- "fy",
- "wo",
- "xh",
- "yi",
- "yo",
- "za",
- "zu",
- "nɪ",
-]
